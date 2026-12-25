@@ -1244,10 +1244,20 @@ jobs:
 
       - name: Diagnostics
         run: |
+          APK=app/build/outputs/apk/debug/app-debug.apk
           AAPT=$(find $ANDROID_HOME/build-tools -name aapt2 | sort | tail -1)
-          echo "===== ПАСПОРТ APK ====="
-          $AAPT dump badging app/build/outputs/apk/debug/app-debug.apk | head -25 || true
-          echo "===== КОНЕЦ ПАСПОРТА ====="
+          SIGNER=$(find $ANDROID_HOME/build-tools -name apksigner | sort | tail -1)
+          echo "===== ПОДПИСЬ ====="
+          $SIGNER verify --print-certs "$APK" || echo "!!! ПОДПИСЬ БИТАЯ ИЛИ ОТСУТСТВУЕТ !!!"
+          echo "===== СХЕМЫ ПОДПИСИ ====="
+          $SIGNER verify -v "$APK" | head -8 || true
+          echo "===== ИКОНКИ ====="
+          $AAPT dump badging "$APK" | grep -i icon || echo "!!! СТРОКИ ИКОНОК ОТСУТСТВУЮТ !!!"
+          echo "===== ХВОСТ ПАСПОРТА ====="
+          $AAPT dump badging "$APK" | tail -15
+          echo "===== ЦЕЛОСТНОСТЬ АРХИВА ====="
+          unzip -t "$APK" | tail -3
+          echo "===== КОНЕЦ ДИАГНОСТИКИ ====="
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
