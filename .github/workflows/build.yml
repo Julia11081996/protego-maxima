@@ -33,6 +33,9 @@ jobs:
           mkdir -p app/src/main/res/values
           mkdir -p app/src/main/res/mipmap
 
+          echo "--- Files in repo root ---"
+          ls -la
+
           cat > settings.gradle << 'EOF'
           pluginManagement {
               repositories {
@@ -104,9 +107,22 @@ jobs:
           APP=app/src/main
           for n in bg_autumn_1 bg_autumn_2 bg_winter_1 bg_winter_2 bg_spring_1 bg_spring_2 bg_summer_1 bg_summer_2 snitch_art pensive_art; do
             f=$(find . -maxdepth 2 -name "$n.*" -not -path './.git/*' | head -1)
-            if [ -n "$f" ]; then cp -f "$f" "$APP/res/drawable/"; fi
+            if [ -n "$f" ]; then
+              cp -f "$f" "$APP/res/drawable/"
+            else
+              cat > "$APP/res/drawable/$n.xml" << 'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+              <gradient android:startColor="#1B1F3B" android:endColor="#3A2E5C" android:angle="270"/>
+          </shape>
+          EOF
+            fi
           done
-          cp -f .github/workflows/AndroidManifest.xml "$APP/" 2>/dev/null || true
+
+          if [ -f .github/workflows/AndroidManifest.xml ]; then
+            cp -f .github/workflows/AndroidManifest.xml "$APP/"
+            sed -i 's|@xml/quick_capture_widget|@xml/widget_meta|g' "$APP/AndroidManifest.xml"
+          fi
           cp -f .github/workflows/quick_capture_widget.xml "$APP/res/layout/" 2>/dev/null || true
           cp -f .github/workflows/widget_meta.xml "$APP/res/xml/" 2>/dev/null || true
           for k in MainActivity Store Parser Ai Rewards Snitch QuickCaptureWidget; do
