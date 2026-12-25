@@ -25,7 +25,6 @@ jobs:
 
       - name: Create project
         run: |
-          set -e
           mkdir -p app/src/main/java/com/protego/maxima
           mkdir -p app/src/main/res/drawable
           mkdir -p app/src/main/res/layout
@@ -78,8 +77,8 @@ jobs:
                   applicationId "com.protegimaxma.app"
                   minSdk 26
                   targetSdk 34
-                  versionCode 12
-                  versionName "2.1"
+                  versionCode 13
+                  versionName "2.2"
               }
               buildFeatures {
                   compose true
@@ -122,25 +121,100 @@ jobs:
 
           APP=app/src/main
 
-          P=$(grep -m1 -oP '^package\s+\K[a-zA-Z0-9_.]+' .github/workflows/MainActivity.kt 2>/dev/null || true)
-          if [ -z "$P" ]; then P="com.protegimaxma.app"; fi
+          P=$(grep -m1 -oP '^package\s+\K[a-zA-Z0-9_.]+' .github/workflows/MainActivity.kt 2>/dev/null || echo "com.protegimaxma.app")
           echo "===== ПАКЕТ КОДА: $P ====="
           SRC="$APP/java/$(echo "$P" | tr '.' '/')"
           mkdir -p "$SRC"
 
-          cat > /tmp/icon_b64.txt << 'EOF'
-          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
-          EOF
-          sed -i 's/^          //' /tmp/icon_b64.txt
-          base64 -d /tmp/icon_b64.txt > "$APP/res/mipmap/ic_launcher.png"
+          pip install pillow -q 2>/dev/null || true
 
-          PM_AUTUMN='iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAIAAABt+uBvAAAA4ElEQVR42u3ZiwmAMAxF0Spu40au5NBxgkZQIy2cN8Lj5qaf5Tz2Jv1sEaGFvCAl5AXpAEEIqiyoaQhBHIQgBA2bVQWuGhzEQQoiaQSRNIIEQQiyxRA0oIM0hCBbrLAgE2bEjBiCEETSCOIgBEmHIBVl8dzBQRyEIAUZMVcNBHGQIAhBJZJmaQRxEIIQ5CSNIA5SkBgxBH0evxr3BEGIgzgIQa4aCOIgBCFISNqIGbH/CdIQgl7EcweCbDEEIQhBthiCFCQk/ZAgFZE0B3EQghA0a0EeFBHEQQhCkJP0tLkAQ9+J9Mb5iLsAAAAASUVORK5CYII='
-          PM_WINTER='iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAIAAABt+uBvAAAAyElEQVR42u3VwQ2AMAwEQTuiCx4pJP33RQX4gwkSmivBymTznCvsfsMJHOjRjoh0hepAzoMYYu8Scx/EEFMxxBBTMcQQMxVDDDEVQwwxFUPMEEOs7QXpvD8IMZ80YoipGGKImYohhpiKIYaYiiFmiCHWl3lHQAwxFfOC/EEqhhhipmKIIaZiiCGmYogZYoi1Zd4bQgwxFUMMMRVDzCdt/iDEENtfMUdADDEVQwwxxP5KzANCDDEVQwwxFUMMMVMxxBD7oGJeULULWc0CClbeeR0AAAAASUVORK5CYII='
-          PM_SPRING='iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAIAAABt+uBvAAAA5UlEQVR42u3XgQmAUAhF0V80TwM0S/uvYROUYETyOY7wePeqy34ew9zPFhFSeJhVBEmDhgIlAUkIYi8lLQQN4iBbDGJ9Ja1CEIOYgH5FDGOJpA3EIKZBAuoraYT55iHmF4MYSXOQgLwaRoMqkpYBxCAmIK9GZ0lLCGIQ881DrK+kFUiDOMgWg5hLGmIQ0yBjzZckbSAGMVsMYiTNQRAjaQOxgqTlAzEBfbvFMKZBLmmIQUxAfrFpJS0hDeIg3zzEXNIc5NXQICOggqQhpkECcih6NVzSEIOYLWYgRtIcBDGSFtBUcwGPqVCrQiYJZQAAAABJRU5ErkJggg=='
-          PM_SUMMER='iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAIAAABt+uBvAAAAzUlEQVR42u3asQ3AIAwEQBKxTVZjkwxtJsAuEKI5j/A6/Td+vvE3t74eEVLIAmryQKSEEEEnS1pIRCkgwgiiCArRpAOcgQRRJAVI0gHEUSQI8iKEaSDCCKIICtGEEE6aDMgCWX3ioCgzRWTAUE6iCCCCLJiBOkgRxBBBFkxgnQQQQQ5gqwYQTqIIIIIsmICIkgHEXQ4ICHkAUmoWDH5EKSDCCKIICtGkA5yBBFEkBUjSAcRRJAjyIoRpIMIIoggKyYggnQQQQRdPA9UxU0eKHIaLIiHkQAAAABJRU5ErkJggg=='
-          PM_SNITCH='iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAIAAABt+uBvAAAA1ElEQVR42u3Y0Q3AIAwD0YC6/3qMEzbghyIQPI9wuhi3JVvIIF8mCAABtBBQAMQggJYCwkAHTZ5YQUEHAaSDGOSZZ5AOYpAYigzSQZ55JwaQDmKQ2EEM+iUVAgYBBJAdxCAfq4aiDhIdBBBAOsgz78QAeq2DDEUGAQTQtvgnzSCAALKDGASQr/mHOwgEJwYQQDroYIMMRc+8DtJBDAIIoDvjnzSDDEUG2UEMAsjHqg4SJ2YHMUgHMcgzzyAdJAwCyFDUQZ55HQSQDhIGATR9YmEHjdIBLg6awS8lGP0AAAAASUVORK5CYII='
-          PM_PENSIVE='iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAIAAABt+uBvAAAA20lEQVR42u3YwQ3AIAwEQRPxp4C0lP7bgQqSD0IBeVzCag+fKe1+wrxPjegofMwFAUBzESsYMAgggH59g6x5BgG0MmL2PIMAAsipsS8g3x0iJmIMAgggpwaD9CBjzYsYQAB5gxgEULYmrQcxCCCArHkGASRiOQH5DxIxgBafGiAwCCBrnkF6EIO8QQwyAGnSDAJID7LmRQwgI2IMAgigTU4NPYhBAFnzDAIIIG9QTkD+g0RstkmDwCCAALLmGaQHiZiIGYAAcmowCKDT1rwexCCAAHJqMAggTTrlDKSEDZRG/hh1AAAAAElFTkSuQmCC'
-          PM_BTN='iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAIAAABt+uBvAAAA00lEQVR42u3XwQkAIAwEQQX7b89ujE9/iogPZa6E5bJJctQkk5TWQJgCigABIIBuOigyChp0AsgW0yCASFqDALLF/nUQCIsRI2kOAgggh6I1b8QAciiKQ9GI2WIaRNIkbcQAkuEgW0yDSFqDAHIocpBnlYOEgzSIpDXIFiNpI0bSokEcZIsZMZLWIJLWIIA4yJrnIA4CiKQ16F9J22IaBBBJOxSNmF9Mg0haSNqIAcRBnlUjBhBAQtIORc8qBwH0iINIWoMAssU0iKQ1CCCAxDe/nQ71esCGVccPqgAAAABJRU5ErkJggg=='
+          cat > /tmp/artgen.py << 'EOF'
+          from PIL import Image, ImageDraw
+          import os
+
+          OUT = "app/src/main/res/drawable"
+          PH = "/tmp/ph"
+          os.makedirs(PH, exist_ok=True)
+          os.makedirs(OUT, exist_ok=True)
+          os.makedirs("app/src/main/res/mipmap", exist_ok=True)
+
+          def grad(w, h, top, bot):
+              img = Image.new("RGB", (w, h))
+              d = ImageDraw.Draw(img)
+              for y in range(h):
+                  t = y / max(1, h - 1)
+                  c = tuple(int(top[i] + (bot[i] - top[i]) * t) for i in range(3))
+                  d.line([(0, y), (w, y)], fill=c)
+              return img
+
+          grad(540, 960, (30, 34, 60), (110, 130, 160)).save(PH + "/bg_winter_1.png")
+          grad(540, 960, (20, 24, 50), (70, 90, 130)).save(PH + "/bg_winter_2.png")
+          grad(540, 960, (120, 80, 40), (50, 34, 20)).save(PH + "/bg_autumn_1.png")
+          grad(540, 960, (90, 60, 30), (40, 26, 16)).save(PH + "/bg_autumn_2.png")
+          grad(540, 960, (40, 90, 50), (16, 40, 22)).save(PH + "/bg_spring_1.png")
+          grad(540, 960, (60, 110, 60), (24, 52, 28)).save(PH + "/bg_spring_2.png")
+          grad(540, 960, (170, 140, 60), (90, 70, 30)).save(PH + "/bg_summer_1.png")
+          grad(540, 960, (150, 120, 40), (70, 54, 20)).save(PH + "/bg_summer_2.png")
+
+          img = Image.new("RGBA", (256, 256), (0, 0, 0, 0))
+          d = ImageDraw.Draw(img)
+          d.ellipse([96, 96, 160, 160], fill=(226, 184, 84, 255), outline=(250, 214, 120, 255), width=3)
+          for sgn in (-1, 1):
+              a = 96
+              b = 96 + sgn * 62
+              x1, x2 = min(a, b), max(a, b)
+              d.ellipse([x1, 102, x2, 124], outline=(238, 238, 238, 240), width=4)
+              d.ellipse([x1 + 6, 116, x2 - 6, 142], outline=(226, 226, 226, 225), width=4)
+          d.ellipse([120, 120, 136, 136], fill=(255, 240, 180, 255))
+          img.save(PH + "/snitch_art.png")
+
+          img = Image.new("RGBA", (256, 256), (0, 0, 0, 0))
+          d = ImageDraw.Draw(img)
+          d.ellipse([48, 118, 208, 198], fill=(96, 104, 112, 255), outline=(150, 158, 166, 255), width=4)
+          d.ellipse([64, 122, 192, 146], fill=(212, 228, 242, 255))
+          d.rectangle([116, 196, 140, 236], fill=(96, 104, 112, 255))
+          d.ellipse([88, 228, 168, 252], fill=(90, 98, 106, 255))
+          img.save(PH + "/pensive_art.png")
+
+          for name in ("btn_pensieve", "btn_today"):
+              img = Image.new("RGBA", (128, 128), (0, 0, 0, 0))
+              d = ImageDraw.Draw(img)
+              d.rounded_rectangle([6, 6, 122, 122], radius=22, fill=(58, 46, 92, 230), outline=(255, 215, 0, 255), width=3)
+              img.save(PH + "/" + name + ".png")
+
+          def plant(n, name):
+              img = Image.new("RGBA", (256, 256), (0, 0, 0, 0))
+              d = ImageDraw.Draw(img)
+              d.polygon([(96, 200), (160, 200), (150, 248), (106, 248)], fill=(94, 66, 44, 255))
+              d.rectangle([90, 192, 166, 206], fill=(110, 78, 50, 255))
+              col = (60, 160, 80, 255) if n > 0 else (122, 122, 100, 255)
+              if n == 0:
+                  d.line([128, 190, 128, 164], fill=col, width=6)
+              else:
+                  d.line([128, 190, 128, 110], fill=col, width=6)
+                  for i in range(n):
+                      yy = 182 - i * 20
+                      d.ellipse([100, yy - 9, 126, yy + 9], fill=col)
+                      d.ellipse([130, yy - 9, 156, yy + 9], fill=col)
+              img.save(PH + "/" + name + ".png")
+
+          for i in range(4):
+              plant(i, "mimbula_" + str(i))
+
+          img = Image.new("RGBA", (144, 144), (27, 31, 59, 255))
+          d = ImageDraw.Draw(img)
+          d.ellipse([52, 52, 92, 92], fill=(226, 184, 84, 255), outline=(250, 214, 120, 255), width=3)
+          for sgn in (-1, 1):
+              a = 72
+              b = 72 + sgn * 40
+              x1, x2 = min(a, b), max(a, b)
+              d.ellipse([x1, 56, x2, 72], outline=(238, 238, 238, 255), width=3)
+              d.ellipse([x1 + 4, 66, x2 - 4, 84], outline=(226, 226, 226, 240), width=3)
+          img.save("app/src/main/res/mipmap/ic_launcher.png")
+          print("===== ЗАГЛУШКИ И ИКОНКА СОЗДАНЫ =====")
+          EOF
+          sed -i 's/^          //' /tmp/artgen.py
+          python3 /tmp/artgen.py || echo "===== ЗАГЛУШКИ НЕ СОЗДАЛИСЬ (не критично) ====="
 
           for n in bg_autumn_1 bg_autumn_2 bg_winter_1 bg_winter_2 bg_spring_1 bg_spring_2 bg_summer_1 bg_summer_2 snitch_art pensive_art btn_pensieve btn_today mimbula_0 mimbula_1 mimbula_2 mimbula_3; do
             f=$(find . -maxdepth 2 -name "$n.*" -not -path './.git/*' | head -1)
@@ -154,24 +228,9 @@ jobs:
               esac
               cp -f "$f" "$APP/res/drawable/$n.$ext"
             else
-              case "$n" in
-                bg_autumn*) B64="$PM_AUTUMN";;
-                bg_winter*) B64="$PM_WINTER";;
-                bg_spring*) B64="$PM_SPRING";;
-                bg_summer*) B64="$PM_SUMMER";;
-                snitch*)    B64="$PM_SNITCH";;
-                pensive*)   B64="$PM_PENSIVE";;
-                btn_pensieve|btn_today) B64="$PM_BTN";;
-                mimbula_0)  B64="$PM_PENSIVE";;
-                mimbula_1|mimbula_2) B64="$PM_SPRING";;
-                mimbula_3)  B64="$PM_SNITCH";;
-                *)          B64="$PM_WINTER";;
-              esac
-              printf '%s' "$B64" | base64 -d > "$APP/res/drawable/$n.png"
+              cp -f "/tmp/ph/$n.png" "$APP/res/drawable/$n.png" 2>/dev/null || true
             fi
           done
-
-          pip install pillow -q 2>/dev/null || true
 
           cat > /tmp/map.py << 'EOF'
           import os, glob, shutil
@@ -340,11 +399,7 @@ jobs:
           print("===== КУБКИ НАРИСОВАНЫ =====")
           EOF
           sed -i 's/^          //' /tmp/goblet.py
-          python3 /tmp/goblet.py || echo "===== КУБКИ НЕ НАРИСОВАЛИСЬ ====="
-
-          if ! ls "$APP/res/drawable/" | grep -q '^app_icon\.'; then
-            base64 -d /tmp/icon_b64.txt > "$APP/res/drawable/app_icon.png"
-          fi
+          python3 /tmp/goblet.py || echo "===== КУБКИ НЕ НАРИСОВАЛИСЬ (не критично) ====="
 
           cp -f .github/workflows/AndroidManifest.xml "$APP/" 2>/dev/null || true
           sed -i 's|@xml/quick_capture_widget|@xml/widget_meta|g' "$APP/AndroidManifest.xml" 2>/dev/null || true
