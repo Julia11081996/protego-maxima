@@ -1,0 +1,176 @@
+name: Build APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Gradle 8.9
+        run: |
+          set -e
+          wget -q https://services.gradle.org/distributions/gradle-8.9-bin.zip
+          unzip -q gradle-8.9-bin.zip -d /opt
+          echo "/opt/gradle-8.9/bin" >> $GITHUB_PATH
+
+      - name: Prepare project
+        run: |
+          set -e
+          SRC=.github/workflows
+          APP=app/src/main
+          PKG=$APP/java/com/protego/maxima
+
+          mkdir -p "$PKG" "$APP/res/xml" "$APP/res/drawable" "$APP/res/values" \
+                   "$APP/res/mipmap-mdpi" "$APP/res/mipmap-hdpi" "$APP/res/mipmap-xhdpi" "$APP/res/mipmap-xxhdpi"
+
+          cat > settings.gradle <<'EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "ProtegoMaxima"
+          include ':app'
+          EOF
+
+          cat > gradle.properties <<'EOF'
+          org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+          android.useAndroidX=true
+          android.enableJetifier=false
+          EOF
+
+          cat > build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application' version '8.5.2' apply false
+              id 'org.jetbrains.kotlin.android' version '1.9.24' apply false
+          }
+          EOF
+
+          cat > app/build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application'
+              id 'org.jetbrains.kotlin.android'
+          }
+          android {
+              namespace 'com.protego.maxima'
+              compileSdk 34
+              defaultConfig {
+                  applicationId 'com.protego.maxima'
+                  minSdk 24
+                  targetSdk 34
+                  versionCode 1
+                  versionName '1.0'
+              }
+              buildTypes {
+                  release {
+                      minifyEnabled false
+                  }
+              }
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+              kotlinOptions {
+                  jvmTarget = '17'
+              }
+          }
+          dependencies {
+              implementation 'androidx.core:core-ktx:1.13.1'
+              implementation 'androidx.appcompat:appcompat:1.7.0'
+              implementation 'com.google.android.material:material:1.12.0'
+          }
+          EOF
+
+          cat > "$APP/res/values/strings.xml" <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <string name="app_name">Protego Maxima</string>
+          </resources>
+          EOF
+
+          for f in MainActivity Store Parser Ai Rewards Snitch QuickCaptureWidget; do
+            if [ -f "$SRC/$f.kt" ]; then
+              cp -f "$SRC/$f.kt" "$PKG/$f.kt"
+            else
+              echo "WARNING: $f.kt not found in .github/workflows"
+            fi
+          done
+
+          if [ -f "$SRC/AndroidManifest.xml" ]; then
+            cp -f "$SRC/AndroidManifest.xml" "$APP/AndroidManifest.xml"
+          else
+            echo "ERROR: AndroidManifest.xml not found in .github/workflows"
+            exit 1
+          fi
+
+          for f in quick_capture_widget widget_meta; do
+            if [ -f "$SRC/$f.xml" ]; then
+              cp -f "$SRC/$f.xml" "$APP/res/xml/$f.xml"
+            else
+              echo "WARNING: $f.xml not found in .github/workflows"
+            fi
+          done
+
+          for n in bg_autumn_1 bg_autumn_2 bg_winter_1 bg_winter_2 bg_spring_1 bg_spring_2 bg_summer_1 bg_summer_2 snitch_art pensive_art; do
+            f=$(find . -maxdepth 1 -name "$n.*" -not -path './.github/*' -not -path './app/*' | head -1)
+            if [ -n "$f" ]; then
+              cp -f "$f" "$APP/res/drawable/$n.${f##*.}"
+            else
+              echo "NOTE: image $n not found, a placeholder will be created"
+            fi
+          done
+
+          python3 - <<'PY'
+          import os, zlib, struct
+          app = 'app/src/main/res'
+          names = ['bg_autumn_1','bg_autumn_2','bg_winter_1','bg_winter_2',
+                   'bg_spring_1','bg_spring_2','bg_summer_1','bg_summer_2',
+                   'snitch_art','pensive_art']
+          def write_png(path, w, h, color):
+              raw = b''.join(b'\x00' + bytes(color) * w for _ in range(h))
+              def chunk(t, d):
+                  c = struct.pack('>I', len(d)) + t + d
+                  return c + struct.pack('>I', zlib.crc32(t + d) & 0xffffffff)
+              ihdr = struct.pack('>IIBBBBB', w, h, 8, 6, 0, 0, 0)
+              data = b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', ihdr) + chunk(b'IDAT', zlib.compress(raw)) + chunk(b'IEND', b'')
+              open(path, 'wb').write(data)
+          for n in names:
+              if not any(os.path.isfile(os.path.join(app, 'drawable', n + '.' + e)) for e in ('png','jpg','jpeg','webp')):
+                  write_png(os.path.join(app, 'drawable', n + '.png'), 64, 64, (30, 24, 48, 255))
+                  print('placeholder created for', n)
+          sizes = {'mipmap-mdpi': 48, 'mipmap-hdpi': 72, 'mipmap-xhdpi': 96, 'mipmap-xxhdpi': 144}
+          for d, s in sizes.items():
+              for name in ('ic_launcher', 'ic_launcher_round'):
+                  write_png(os.path.join(app, d, name + '.png'), s, s, (46, 26, 82, 255))
+          PY
+
+      - name: Build APK
+        run: |
+          gradle assembleDebug --no-daemon -Pandroid.useAndroidX=true -Pandroid.enableJetifier=false
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ProtegoMaxima-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
