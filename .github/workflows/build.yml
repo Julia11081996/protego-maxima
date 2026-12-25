@@ -157,19 +157,13 @@ jobs:
 
           M="$APP/java/com/protego/maxima/MainActivity.kt"
           awk 'BEGIN{s=0} /^package/ && s==0 {print; print ""; print "import kotlin.math.min"; print "import androidx.compose.material3.OutlinedTextFieldDefaults"; s=1; next} {print}' "$M" > "$M.tmp" && mv "$M.tmp" "$M"
+          sed -i 's/Store.saveTasks(ctx, list); tasks = list }/Store.saveTasks(ctx, list); tasks = list.toMutableList() }/' "$M"
+          sed -i 's/Text("\$min", color = C.GoldLight/Text("\$mins", color = C.GoldLight/' "$M"
 
-          echo "===== БЛОК ДЛЯ АЛИСЫ №1: MainActivity, строки 505-530 ====="
-          nl -ba "$M" | sed -n '505,530p'
-          echo "===== КОНЕЦ БЛОКА №1 ====="
-          echo "===== БЛОК ДЛЯ АЛИСЫ №2: MainActivity, строки 1305-1325 ====="
-          nl -ba "$M" | sed -n '1305,1325p'
-          echo "===== КОНЕЦ БЛОКА №2 ====="
-          echo "===== БЛОК ДЛЯ АЛИСЫ №3: QuickCaptureWidget.kt, целиком ====="
-          cat -n "$APP/java/com/protego/maxima/QuickCaptureWidget.kt"
-          echo "===== КОНЕЦ БЛОКА №3 ====="
-          echo "===== БЛОК ДЛЯ АЛИСЫ №4: ваш макет виджета ====="
-          cat "$APP/res/layout/quick_capture_widget.xml"
-          echo "===== КОНЕЦ БЛОКА №4 ====="
+          echo "===== ПРОВЕРКА ПРАВОК ====="
+          grep -n 'toMutableList() }' "$M" | head -3
+          grep -n '"\$mins"' "$M" | head -3
+          echo "===== КОНЕЦ ПРОВЕРКИ ====="
 
           cat > "$APP/res/mipmap/ic_launcher.xml" << 'EOF'
           <?xml version="1.0" encoding="utf-8"?>
