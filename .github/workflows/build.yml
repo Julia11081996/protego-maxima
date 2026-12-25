@@ -17,8 +17,11 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v3
+      - name: Install Gradle 8.9
+        run: |
+          curl -sL -o /tmp/gradle.zip https://services.gradle.org/distributions/gradle-8.9-bin.zip
+          sudo unzip -q /tmp/gradle.zip -d /opt
+          echo "/opt/gradle-8.9/bin" >> $GITHUB_PATH
 
       - name: Create project
         run: |
@@ -29,9 +32,7 @@ jobs:
           mkdir -p app/src/main/res/xml
           mkdir -p app/src/main/res/values
           mkdir -p app/src/main/res/mipmap
-          mkdir -p .gradle
 
-          # ---------- settings.gradle ----------
           cat > settings.gradle << 'EOF'
           pluginManagement {
               repositories {
@@ -51,7 +52,6 @@ jobs:
           include ':app'
           EOF
 
-          # ---------- gradle.properties ----------
           cat > gradle.properties << 'EOF'
           org.gradle.jvmargs=-Xmx2048m
           android.useAndroidX=true
@@ -59,7 +59,6 @@ jobs:
           kotlin.code.style=official
           EOF
 
-          # ---------- build.gradle (root) ----------
           cat > build.gradle << 'EOF'
           plugins {
               id 'com.android.application' version '8.5.2' apply false
@@ -67,7 +66,6 @@ jobs:
           }
           EOF
 
-          # ---------- app/build.gradle ----------
           cat > app/build.gradle << 'EOF'
           plugins {
               id 'com.android.application'
@@ -103,7 +101,6 @@ jobs:
           }
           EOF
 
-          # ---------- drawable: wallpapers and art from repo root ----------
           APP=app/src/main
           for n in bg_autumn_1 bg_autumn_2 bg_winter_1 bg_winter_2 bg_spring_1 bg_spring_2 bg_summer_1 bg_summer_2 snitch_art pensive_art; do
             f=$(find . -maxdepth 2 -name "$n.*" -not -path './.git/*' | head -1)
@@ -116,7 +113,6 @@ jobs:
             cp -f ".github/workflows/$k.kt" "$APP/java/com/protego/maxima/$k.kt" 2>/dev/null || true
           done
 
-          # ---------- app icon (simple generated) ----------
           cat > "$APP/res/mipmap/ic_launcher.xml" << 'EOF'
           <?xml version="1.0" encoding="utf-8"?>
           <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
@@ -131,7 +127,6 @@ jobs:
           </resources>
           EOF
 
-          # ---------- fallbacks: strings, themes, layouts ----------
           cat > "$APP/res/values/strings.xml" << 'EOF'
           <?xml version="1.0" encoding="utf-8"?>
           <resources>
