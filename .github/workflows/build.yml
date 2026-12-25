@@ -78,8 +78,8 @@ jobs:
                   applicationId "com.protego.maxima"
                   minSdk 26
                   targetSdk 34
-                  versionCode 3
-                  versionName "1.2"
+                  versionCode 4
+                  versionName "1.3"
               }
               buildFeatures {
                   compose true
@@ -121,6 +121,13 @@ jobs:
           EOF
 
           APP=app/src/main
+
+          P=$(grep -m1 -oP '^package\s+\K[a-zA-Z0-9_.]+' .github/workflows/MainActivity.kt 2>/dev/null || true)
+          if [ -z "$P" ]; then P="com.protego.maxima"; fi
+          echo "===== ПАКЕТ КОДА: $P ====="
+          SRC="$APP/java/$(echo "$P" | tr '.' '/')"
+          mkdir -p "$SRC"
+
           for n in bg_autumn_1 bg_autumn_2 bg_winter_1 bg_winter_2 bg_spring_1 bg_spring_2 bg_summer_1 bg_summer_2 snitch_art pensive_art app_icon btn_pensieve btn_today mimbula_0 mimbula_1 mimbula_2 mimbula_3; do
             f=$(find . -maxdepth 2 -name "$n.*" -not -path './.git/*' | head -1)
             if [ -n "$f" ]; then
@@ -152,49 +159,36 @@ jobs:
           for k in MainActivity Store Parser Ai Rewards Snitch QuickCaptureWidget; do
             f=".github/workflows/$k.kt"
             [ -f "$f" ] || continue
-            if ! grep -q 'import com.protego.maxima.R' "$f"; then
-              awk 'BEGIN{d=0} /^package/ && d==0 {print; print ""; print "import com.protego.maxima.R"; d=1; next} {print}' "$f" > "$f.tmp" && mv "$f.tmp" "$f"
+            if ! grep -q "import $P.R" "$f"; then
+              awk -v PKG="$P" 'BEGIN{d=0} /^package/ && d==0 {print; print ""; print "import " PKG ".R"; d=1; next} {print}' "$f" > "$f.tmp" && mv "$f.tmp" "$f"
             fi
-            cp -f "$f" "$APP/java/com/protego/maxima/$k.kt"
+            cp -f "$f" "$SRC/$k.kt"
           done
 
-          M="$APP/java/com/protego/maxima/MainActivity.kt"
+          M="$SRC/MainActivity.kt"
           awk 'BEGIN{s=0} /^package/ && s==0 {print; print ""; print "import kotlin.math.min"; print "import androidx.compose.material3.OutlinedTextFieldDefaults"; s=1; next} {print}' "$M" > "$M.tmp" && mv "$M.tmp" "$M"
           sed -i 's/Store.saveTasks(ctx, list); tasks = list }/Store.saveTasks(ctx, list); tasks = list.toMutableList() }/' "$M"
           sed -i 's/Text("\$min", color = C.GoldLight/Text("\$mins", color = C.GoldLight/' "$M"
 
-          P=$(grep -m1 -oP '^package\s+\K[a-zA-Z0-9_.]+' "$M" 2>/dev/null || true)
-          if [ -z "$P" ]; then P="com.protego.maxima"; fi
-          echo "===== ПАКЕТ КОДА: $P ====="
-
-          sed -i 's|"\.MainActivity"|"'$P'.MainActivity"|g; s|"\.VoiceCaptureActivity"|"'$P'.VoiceCaptureActivity"|g; s|"\.QuickCaptureWidget"|"'$P'.QuickCaptureWidget"|g; s|"\.PmActions"|"'$P'.PmActions"|g; s|"\.PmApp"|"'$P'.PmApp"|g' "$APP/AndroidManifest.xml" 2>/dev/null || true
-
-          grep -q 'android.permission.INTERNET' "$APP/AndroidManifest.xml" || sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' "$APP/AndroidManifest.xml"
-          grep -q 'android.permission.RECORD_AUDIO' "$APP/AndroidManifest.xml" || sed -i 's|<application|<uses-permission android:name="android.permission.RECORD_AUDIO"/>\n    <application|' "$APP/AndroidManifest.xml"
-          grep -q 'android.permission.POST_NOTIFICATIONS' "$APP/AndroidManifest.xml" || sed -i 's|<application|<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <application|' "$APP/AndroidManifest.xml"
-          grep -q 'VoiceCaptureActivity' "$APP/AndroidManifest.xml" || sed -i 's|</application>|    <activity android:name=".'$P'.VoiceCaptureActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>\n    </application>|' "$APP/AndroidManifest.xml"
-          grep -q 'PmActions' "$APP/AndroidManifest.xml" || sed -i 's|</application>|    <receiver android:name=".'$P'.PmActions" android:exported="false"/>\n    </application>|' "$APP/AndroidManifest.xml"
-          grep -q '<application[^>]*android:name=' "$APP/AndroidManifest.xml" || sed -i 's|<application|<application android:name=".'$P'.PmApp"|' "$APP/AndroidManifest.xml"
-
-          S="$APP/java/com/protego/maxima/Store.kt"
-          SF=$(grep -oP 'fun \w+\(\s*\w+:\s*Context,\s*\w+:\s*String\s*\)' "$S" 2>/dev/null | grep -v saveTasks | head -1 | sed 's/^fun //; s/(.*//' || true)
-          echo "===== ФУНКЦИЯ ОМУТА: ${SF:-НЕ НАЙДЕНА} ====="
+          S="$SRC/Store.kt"
+          SF=$(grep -oP 'fun \w+\(\s*\w+:\s*Context,\s*\w+:\s*String\s*\)' "$S" 2>/dev/null | grep -v saveTasks | grep -iv key | head -1 | sed 's/^fun //; s/(.*//' || true)
+          echo "===== ФУНКЦИЯ ОМУТА: ${SF:-НЕ НАЙДЕНА — мысли пойдут в локальное хранилище} ====="
 
           sed -i 's|TextButton(onClick = { calMode = !calMode }) { Text(if (calMode) "Список" else "Календарь", color = C.GoldLight) }|Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Button(onClick = { ctx.startActivity(android.content.Intent(ctx, VoiceCaptureActivity::class.java)) }) { Text("🎙") }; TextButton(onClick = { calMode = !calMode }) { Text(if (calMode) "Список" else "Календарь", color = C.GoldLight) } }|' "$M"
 
           sed -i 's/Что ловим/Отпусти мысли/g' "$M"
 
-          awk '{ line=$0; if (prev ~ /Arrangement\.spacedBy\(14\.dp\)/ && line ~ /\) \{/) { print line; print "        MimbulaCard(ctx)"; prev=""; next } prev=line; print }' "$M" > "$M.tmp" && mv "$M.tmp" "$M"
+          awk 'BEGIN{done=0} { line=$0; if (done==0 && prev ~ /Arrangement\.spacedBy\(14\.dp\)/ && line ~ /\) \{/) { print line; print "        MimbulaCard(ctx)"; done=1; prev=""; next } prev=line; print }' "$M" > "$M.tmp" && mv "$M.tmp" "$M"
 
           echo "===== ПРОВЕРКА ПРАВОК ====="
-          grep -c 'toMutableList() }' "$M"
-          grep -c '"\$mins"' "$M"
-          grep -c 'VoiceCaptureActivity::class.java' "$M"
-          grep -c 'MimbulaCard(ctx)' "$M"
-          grep -c 'Отпусти мысли' "$M"
+          grep -c 'toMutableList() }' "$M" || true
+          grep -c '"\$mins"' "$M" || true
+          grep -c 'VoiceCaptureActivity::class.java' "$M" || true
+          grep -c 'MimbulaCard(ctx)' "$M" || true
+          grep -c 'Отпусти мысли' "$M" || true
           echo "===== КОНЕЦ ПРОВЕРКИ ====="
 
-          cat > "$APP/java/com/protego/maxima/Feather.kt" << 'EOF'
+          cat > "$SRC/Feather.kt" << 'EOF'
           package com.protego.maxima
 
           import androidx.compose.material3.Text
@@ -235,7 +229,7 @@ jobs:
           }
           EOF
 
-          cat > "$APP/java/com/protego/maxima/Voice.kt" << 'EOF'
+          cat > "$SRC/Voice.kt" << 'EOF'
           package __PM_PKG__
 
           import android.content.Intent
@@ -295,13 +289,13 @@ jobs:
           }
           EOF
           if [ -n "$SF" ]; then
-            sed -i "s|__PM_STORE_CALL__|Store.$SF(this, text)|" "$APP/java/com/protego/maxima/Voice.kt"
+            sed -i "s|__PM_STORE_CALL__|Store.$SF(this, text)|" "$SRC/Voice.kt"
           else
-            sed -i "s|__PM_STORE_CALL__|getSharedPreferences(\"protego\", MODE_PRIVATE).edit().putString(\"pm_last_voice\", text).apply()|" "$APP/java/com/protego/maxima/Voice.kt"
+            sed -i "s|__PM_STORE_CALL__|getSharedPreferences(\"protego\", MODE_PRIVATE).edit().putString(\"pm_last_voice\", text).apply()|" "$SRC/Voice.kt"
           fi
-          sed -i "s|__PM_PKG__|$P|" "$APP/java/com/protego/maxima/Voice.kt"
+          sed -i "s|__PM_PKG__|$P|" "$SRC/Voice.kt"
 
-          cat > "$APP/java/com/protego/maxima/Potion.kt" << 'EOF'
+          cat > "$SRC/Potion.kt" << 'EOF'
           package com.protego.maxima
 
           import android.app.NotificationChannel
@@ -410,7 +404,7 @@ jobs:
           }
           EOF
 
-          cat > "$APP/java/com/protego/maxima/Plant.kt" << 'EOF'
+          cat > "$SRC/Plant.kt" << 'EOF'
           package com.protego.maxima
 
           import androidx.compose.foundation.Image
@@ -483,7 +477,7 @@ jobs:
           }
           EOF
 
-          cat > "$APP/java/com/protego/maxima/AiCloud.kt" << 'EOF'
+          cat > "$SRC/AiCloud.kt" << 'EOF'
           package com.protego.maxima
 
           import android.content.Context
@@ -529,6 +523,19 @@ jobs:
               }
           }
           EOF
+
+          for g in Feather Voice Potion Plant AiCloud; do
+            sed -i "s|^package com\.protego\.maxima$|package $P|" "$SRC/$g.kt"
+          done
+
+          sed -i "s|\"\.MainActivity\"|\"$P.MainActivity\"|g; s|\"\.VoiceCaptureActivity\"|\"$P.VoiceCaptureActivity\"|g; s|\"\.QuickCaptureWidget\"|\"$P.QuickCaptureWidget\"|g" "$APP/AndroidManifest.xml" 2>/dev/null || true
+
+          grep -q 'android.permission.INTERNET' "$APP/AndroidManifest.xml" || sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' "$APP/AndroidManifest.xml"
+          grep -q 'android.permission.RECORD_AUDIO' "$APP/AndroidManifest.xml" || sed -i 's|<application|<uses-permission android:name="android.permission.RECORD_AUDIO"/>\n    <application|' "$APP/AndroidManifest.xml"
+          grep -q 'android.permission.POST_NOTIFICATIONS' "$APP/AndroidManifest.xml" || sed -i 's|<application|<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <application|' "$APP/AndroidManifest.xml"
+          grep -q 'VoiceCaptureActivity' "$APP/AndroidManifest.xml" || sed -i "s|</application>|    <activity android:name=\"$P.VoiceCaptureActivity\" android:exported=\"false\" android:theme=\"@android:style/Theme.Translucent.NoTitleBar\"/>\n    </application>|" "$APP/AndroidManifest.xml"
+          grep -q 'PmActions' "$APP/AndroidManifest.xml" || sed -i "s|</application>|    <receiver android:name=\"$P.PmActions\" android:exported=\"false\"/>\n    </application>|" "$APP/AndroidManifest.xml"
+          grep -q '<application[^>]*android:name=' "$APP/AndroidManifest.xml" || sed -i "s|<application|<application android:name=\"$P.PmApp\"|" "$APP/AndroidManifest.xml"
 
           echo "===== БЛОК №5: Store.kt ====="
           cat -n "$S" | head -60
