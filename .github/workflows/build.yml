@@ -78,8 +78,8 @@ jobs:
                   applicationId "com.protegimaxma.app"
                   minSdk 26
                   targetSdk 34
-                  versionCode 9
-                  versionName "1.8"
+                  versionCode 12
+                  versionName "2.1"
               }
               buildFeatures {
                   compose true
@@ -137,7 +137,7 @@ jobs:
           PM_AUTUMN='iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAIAAABt+uBvAAAA4ElEQVR42u3ZiwmAMAxF0Spu40au5NBxgkZQIy2cN8Lj5qaf5Tz2Jv1sEaGFvCAl5AXpAEEIqiyoaQhBHIQgBA2bVQWuGhzEQQoiaQSRNIIEQQiyxRA0oIM0hCBbrLAgE2bEjBiCEETSCOIgBEmHIBVl8dzBQRyEIAUZMVcNBHGQIAhBJZJmaQRxEIIQ5CSNIA5SkBgxBH0evxr3BEGIgzgIQa4aCOIgBCFISNqIGbH/CdIQgl7EcweCbDEEIQhBthiCFCQk/ZAgFZE0B3EQghA0a0EeFBHEQQhCkJP0tLkAQ9+J9Mb5iLsAAAAASUVORK5CYII='
           PM_WINTER='iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAIAAABt+uBvAAAAyElEQVR42u3VwQ2AMAwEQTuiCx4pJP33RQX4gwkSmivBymTznCvsfsMJHOjRjoh0hepAzoMYYu8Scx/EEFMxxBBTMcQQMxVDDDEVQwwxFUPMEEOs7QXpvD8IMZ80YoipGGKImYohhpiKIYaYiiFmiCHWl3lHQAwxFfOC/EEqhhhipmKIIaZiiCGmYogZYoi1Zd4bQgwxFUMMMRVDzCdt/iDEENtfMUdADDEVQwwxxP5KzANCDDEVQwwxFUMMMVMxxBD7oGJeULULWc0CClbeeR0AAAAASUVORK5CYII='
           PM_SPRING='iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAIAAABt+uBvAAAA5UlEQVR42u3XgQmAUAhF0V80TwM0S/uvYROUYETyOY7wePeqy34ew9zPFhFSeJhVBEmDhgIlAUkIYi8lLQQN4iBbDGJ9Ja1CEIOYgH5FDGOJpA3EIKZBAuoraYT55iHmF4MYSXOQgLwaRoMqkpYBxCAmIK9GZ0lLCGIQ881DrK+kFUiDOMgWg5hLGmIQ0yBjzZckbSAGMVsMYiTNQRAjaQOxgqTlAzEBfbvFMKZBLmmIQUxAfrFpJS0hDeIg3zzEXNIc5NXQICOggqQhpkECcih6NVzSEIOYLWYgRtIcBDGSFtBUcwGPqVCrQiYJZQAAAABJRU5ErkJggg=='
-          PM_SUMMER='iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAIAAABt+uBvAAAAzUlEQVR42u3asQ3AIAwEQBKxTVZjkwxtJsAuEKI5j/A6/Td+vvE3t74eEVLIAmryKQKSEEEEnS1pIRCkgwgiiCArRpAOcgQRRJAVI0gHEUSQI8iKEaSDCCKIICtGEEE6aDMgCWX3ioCgzRWTAUE6iCCCCLJiBOkgRxBBBFkxgnQQQQQ5gqwYQTqIIIIIsmICIkgHEXQ4ICHkAUmoWDH5EKSDCCKIICtGkA5yBBFEkBUjSAcRRJAjyIoRpIMIIoggKyYggnQQQQRdPA9UxU0eKHIaLIiHkQAAAABJRU5ErkJggg=='
+          PM_SUMMER='iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAIAAABt+uBvAAAAzUlEQVR42u3asQ3AIAwEQBKxTVZjkwxtJsAuEKI5j/A6/Td+vvE3t74eEVLIAmryQKSEEEEnS1pIRCkgwgiiCArRpAOcgQRRJAVI0gHEUSQI8iKEaSDCCKIICtGEEE6aDMgCWX3ioCgzRWTAUE6iCCCCLJiBOkgRxBBBFkxgnQQQQQ5gqwYQTqIIIIIsmICIkgHEXQ4ICHkAUmoWDH5EKSDCCKIICtGkA5yBBFEkBUjSAcRRJAjyIoRpIMIIoggKyYggnQQQQRdPA9UxU0eKHIaLIiHkQAAAABJRU5ErkJggg=='
           PM_SNITCH='iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAIAAABt+uBvAAAA1ElEQVR42u3Y0Q3AIAwD0YC6/3qMEzbghyIQPI9wuhi3JVvIIF8mCAABtBBQAMQggJYCwkAHTZ5YQUEHAaSDGOSZZ5AOYpAYigzSQZ55JwaQDmKQ2EEM+iUVAgYBBJAdxCAfq4aiDhIdBBBAOsgz78QAeq2DDEUGAQTQtvgnzSCAALKDGASQr/mHOwgEJwYQQDroYIMMRc+8DtJBDAIIoDvjnzSDDEUG2UEMAsjHqg4SJ2YHMUgHMcgzzyAdJAwCyFDUQZ55HQSQDhIGATR9YmEHjdIBLg6awS8lGP0AAAAASUVORK5CYII='
           PM_PENSIVE='iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAIAAABt+uBvAAAA20lEQVR42u3YwQ3AIAwEQRPxp4C0lP7bgQqSD0IBeVzCag+fKe1+wrxPjegofMwFAUBzESsYMAgggH59g6x5BgG0MmL2PIMAAsipsS8g3x0iJmIMAgggpwaD9CBjzYsYQAB5gxgEULYmrQcxCCCArHkGASRiOQH5DxIxgBafGiAwCCBrnkF6EIO8QQwyAGnSDAJID7LmRQwgI2IMAgigTU4NPYhBAFnzDAIIIG9QTkD+g0RstkmDwCCAALLmGaQHiZiIGYAAcmowCKDT1rwexCCAAHJqMAggTTrlDKSEDZRG/hh1AAAAAElFTkSuQmCC'
           PM_BTN='iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAIAAABt+uBvAAAA00lEQVR42u3XwQkAIAwEQQX7b89ujE9/iogPZa6E5bJJctQkk5TWQJgCigABIIBuOigyChp0AsgW0yCASFqDALLF/nUQCIsRI2kOAgggh6I1b8QAciiKQ9GI2WIaRNIkbcQAkuEgW0yDSFqDAHIocpBnlYOEgzSIpDXIFiNpI0bSokEcZIsZMZLWIJLWIIA4yJrnIA4CiKQ16F9J22IaBBBJOxSNmF9Mg0haSNqIAcRBnlUjBhBAQtIORc8qBwH0iINIWoMAssU0iKQ1CCCAxDe/nQ71esCGVccPqgAAAABJRU5ErkJggg=='
@@ -171,6 +171,177 @@ jobs:
             fi
           done
 
+          pip install pillow -q 2>/dev/null || true
+
+          cat > /tmp/map.py << 'EOF'
+          import os, glob, shutil
+          from PIL import Image
+
+          DST = "app/src/main/res/drawable"
+          os.makedirs(DST, exist_ok=True)
+
+          known = {
+              "get_preview_url (2).jpg": "snitch_art",
+              "get_preview_url (3).jpg": "pensive_art",
+          }
+
+          def copy_as(src, dst):
+              ext = os.path.splitext(src)[1].lower()
+              if ext == ".jpeg":
+                  ext = ".jpg"
+              for old in glob.glob(os.path.join(DST, dst + ".*")):
+                  os.remove(old)
+              shutil.copyfile(src, os.path.join(DST, dst + ext))
+              print("MAP:", dst, "<-", src)
+
+          for name, dst in known.items():
+              if os.path.isfile(name):
+                  copy_as(name, dst)
+
+          cands = []
+          for f in sorted(glob.glob("*.jpg") + glob.glob("*.jpeg") + glob.glob("*.png") + glob.glob("*.webp")):
+              b = os.path.basename(f)
+              if b in known or b.startswith("mimbula_") or b == "app_icon.png.jpg":
+                  continue
+              try:
+                  im = Image.open(f).convert("RGB")
+              except Exception:
+                  continue
+              w, h = im.size
+              small = im.resize((10, 10))
+              px = list(small.getdata())
+              n = len(px)
+              r = sum(p[0] for p in px) / n
+              g = sum(p[1] for p in px) / n
+              bl = sum(p[2] for p in px) / n
+              lum = 0.299 * r + 0.587 * g + 0.114 * bl
+              cands.append(dict(f=f, w=w, h=h, r=r, g=g, bl=bl, lum=lum))
+              print("SCAN:", b, w, "x", h, "RGB", int(r), int(g), int(bl))
+
+          portraits = [c for c in cands if c["h"] > c["w"]]
+          taken = {}
+
+          def pop_best(key):
+              if not portraits:
+                  return None
+              best = max(portraits, key=key)
+              portraits.remove(best)
+              return best
+
+          taken["bg_winter_1"] = pop_best(lambda c: (c["bl"] - c["r"]) + c["lum"] / 255.0)
+          taken["bg_winter_2"] = pop_best(lambda c: (c["bl"] - c["r"]) + c["lum"] / 255.0)
+          taken["bg_autumn_1"] = pop_best(lambda c: (c["r"] - c["bl"]) + c["r"] / 255.0)
+          taken["bg_autumn_2"] = pop_best(lambda c: (c["r"] - c["bl"]) + c["r"] / 255.0)
+          taken["bg_spring_1"] = pop_best(lambda c: (c["g"] - (c["r"] + c["bl"]) / 2))
+          taken["bg_spring_2"] = pop_best(lambda c: (c["g"] - (c["r"] + c["bl"]) / 2))
+          rest = portraits + [c for c in cands if c["h"] <= c["w"]]
+          for slot in ["bg_summer_1", "bg_summer_2", "btn_pensieve", "btn_today"]:
+              if rest:
+                  taken[slot] = rest.pop(0)
+
+          for slot, c in taken.items():
+              if c:
+                  copy_as(c["f"], slot)
+          print("===== КАРТА КАРТИНОК СОСТАВЛЕНА =====")
+          EOF
+          sed -i 's/^          //' /tmp/map.py
+          python3 /tmp/map.py || echo "===== КАРТА НЕ СОСТАВИЛАСЬ, РАБОТАЮТ ЗАГЛУШКИ ====="
+
+          cat > /tmp/goblet.py << 'EOF'
+          import random
+          from PIL import Image, ImageDraw, ImageFilter
+
+          random.seed(7)
+          W = H = 520
+          cx = W // 2
+
+          def mix(a, b, t):
+              return tuple(int(a[i] + (b[i]-a[i]) * t) for i in range(3))
+
+          def goblet(liquid_a, liquid_b, glow_rgba, path):
+              img = Image.new("RGBA", (W, H), (0,0,0,0))
+
+              rim_y, rim_w = 118, 148
+              bowl_bot_y, bowl_bot_w = 296, 26
+              foot_cy, foot_w = 470, 128
+              gold_hi = (236, 196, 96)
+              gold_lo = (128, 96, 34)
+
+              glow = Image.new("RGBA", (W, H), (0,0,0,0))
+              gd = ImageDraw.Draw(glow)
+              gd.ellipse([cx-rim_w-36, rim_y-56, cx+rim_w+36, rim_y+150], fill=glow_rgba)
+              gd.ellipse([cx-40, rim_y-70, cx+40, rim_y+40], fill=glow_rgba)
+              glow = glow.filter(ImageFilter.GaussianBlur(36))
+              img.alpha_composite(glow)
+
+              d = ImageDraw.Draw(img)
+
+              steps = bowl_bot_y - rim_y
+              for i in range(steps + 1):
+                  t = i / steps
+                  y = rim_y + i
+                  w = int(round(rim_w - (rim_w - bowl_bot_w) * (t ** 1.25)))
+                  for x in range(-w, w + 1):
+                      u = abs(x) / w
+                      sh = 1.0 - 0.72 * (u ** 1.6)
+                      sh *= (1.0 - 0.30 * t)
+                      c = mix(gold_lo, gold_hi, max(0.0, min(1.0, sh)))
+                      d.point((cx + x, y), c + (255,))
+
+              d.ellipse([cx-rim_w, rim_y-13, cx+rim_w, rim_y+15], outline=(250, 214, 120, 255), width=5)
+              d.ellipse([cx-rim_w+10, rim_y-8, cx+rim_w-10, rim_y+10], fill=(30, 24, 12, 255))
+              d.ellipse([cx-rim_w+16, rim_y-4, cx+rim_w-16, rim_y+8], fill=liquid_b + (255,))
+              d.ellipse([cx-rim_w+46, rim_y-3, cx+rim_w-46, rim_y+5], fill=liquid_a + (255,))
+
+              d.arc([cx-rim_w-58, rim_y-26, cx-rim_w+26, rim_y+118], 95, 268, fill=(226, 182, 92, 255), width=7)
+              d.arc([cx+rim_w-26, rim_y-26, cx+rim_w+58, rim_y+118], 272, 85, fill=(226, 182, 92, 255), width=7)
+
+              st_y0, st_y1 = bowl_bot_y, foot_cy - 14
+              for y in range(st_y0, st_y1):
+                  t = (y - st_y0) / (st_y1 - st_y0)
+                  w = int(13 + 9 * t)
+                  for x in range(-w, w + 1):
+                      u = abs(x) / w
+                      sh = 1.0 - 0.7 * (u ** 1.5)
+                      c = mix(gold_lo, gold_hi, sh)
+                      d.point((cx + x, y), c + (255,))
+
+              d.ellipse([cx-foot_w, foot_cy-16, cx+foot_w, foot_cy+16], fill=(104, 80, 30, 255))
+              d.ellipse([cx-foot_w, foot_cy-14, cx+foot_w, foot_cy+10], outline=(238, 198, 104, 255), width=4)
+              fw2 = int(foot_w*0.62)
+              d.ellipse([cx-fw2, foot_cy-30, cx+fw2, foot_cy+6], fill=(150, 116, 44, 255))
+              d.ellipse([cx-fw2, foot_cy-30, cx+fw2, foot_cy+6], outline=(226, 186, 96, 255), width=3)
+
+              for i in range(9):
+                  t = (i + 1) / 10
+                  y = rim_y + int((bowl_bot_y - rim_y) * t)
+                  w = int(round(rim_w - (rim_w - bowl_bot_w) * (t ** 1.25)))
+                  d.ellipse([cx-w-10, y-4, cx-w-2, y+4], outline=(250, 214, 120, 200), width=2)
+                  d.ellipse([cx+w+2, y-4, cx+w+10, y+4], outline=(250, 214, 120, 200), width=2)
+
+              sp = Image.new("RGBA", (W, H), (0,0,0,0))
+              sd = ImageDraw.Draw(sp)
+              for _ in range(46):
+                  x = cx + random.randint(-rim_w+10, rim_w-10)
+                  y = rim_y + random.randint(-52, 44)
+                  r = random.choice((1, 1, 2, 2, 3))
+                  sd.ellipse([x-r, y-r, x+r, y+r], fill=liquid_a + (220,))
+              sp = sp.filter(ImageFilter.GaussianBlur(1.4))
+              img.alpha_composite(sp)
+              sp2 = sp.filter(ImageFilter.GaussianBlur(7))
+              img.alpha_composite(sp2)
+
+              img.save(path, "PNG", optimize=True)
+              print("GOBLET:", path)
+
+          goblet((255, 224, 130), (232, 186, 60), (255, 196, 60, 80), "app/src/main/res/drawable/goblet_gold.png")
+          goblet((168, 250, 178), (58, 190, 104), (90, 230, 130, 80), "app/src/main/res/drawable/goblet_green.png")
+          goblet((255, 140, 120), (206, 44, 52), (235, 70, 60, 80), "app/src/main/res/drawable/goblet_red.png")
+          print("===== КУБКИ НАРИСОВАНЫ =====")
+          EOF
+          sed -i 's/^          //' /tmp/goblet.py
+          python3 /tmp/goblet.py || echo "===== КУБКИ НЕ НАРИСОВАЛИСЬ ====="
+
           if ! ls "$APP/res/drawable/" | grep -q '^app_icon\.'; then
             base64 -d /tmp/icon_b64.txt > "$APP/res/drawable/app_icon.png"
           fi
@@ -195,15 +366,174 @@ jobs:
           sed -i 's/Store.saveTasks(ctx, list); tasks = list }/Store.saveTasks(ctx, list); tasks = list.toMutableList() }/' "$M"
           sed -i 's/Text("\$min", color = C.GoldLight/Text("\$mins", color = C.GoldLight/' "$M"
 
+          cat > /tmp/surgery.py << 'EOF'
+          import sys, os
+          path = sys.argv[1]
+          src = open(path, encoding="utf-8").read()
+          if "CupCard(" in src:
+              print("SURGERY: CupCard уже стоит, пропускаю")
+              sys.exit(0)
+          idx = src.find("Чаша сил")
+          if idx == -1:
+              print("SURGERY: карточка Чаша сил не найдена")
+              sys.exit(0)
+          i = idx
+          depth = 0
+          start = -1
+          while i >= 0:
+              ch = src[i]
+              if ch == "}":
+                  depth += 1
+              elif ch == "{":
+                  if depth == 0:
+                      start = i
+                      break
+                  depth -= 1
+              i -= 1
+          if start == -1:
+              print("SURGERY: не нашла открывающую скобку")
+              sys.exit(0)
+          j = start
+          d2 = 0
+          end = -1
+          while j < len(src):
+              if src[j] == "{":
+                  d2 += 1
+              elif src[j] == "}":
+                  d2 -= 1
+                  if d2 == 0:
+                      end = j + 1
+                      break
+              j += 1
+          if end == -1:
+              print("SURGERY: не нашла закрывающую скобку")
+              sys.exit(0)
+          k = src.rfind("Card(", max(0, start - 600), start)
+          if k == -1:
+              k = start
+          j2 = k
+          d3 = 0
+          end2 = -1
+          while j2 < len(src):
+              if src[j2] == "{":
+                  d3 += 1
+              elif src[j2] == "}":
+                  d3 -= 1
+                  if d3 == 0:
+                      end2 = j2 + 1
+                      break
+              j2 += 1
+          if end2 == -1:
+              print("SURGERY: не нашла конец Card")
+              sys.exit(0)
+          block = src[k:end2]
+          if "Чаша сил" not in block:
+              print("SURGERY: блок без Чаша сил, отменяю")
+              sys.exit(0)
+          if len(block) > 20000:
+              print("SURGERY: блок подозрительно велик, отменяю", len(block))
+              sys.exit(0)
+          out = src[:k] + "        CupCard(ctx)" + src[end2:]
+          open(path, "w", encoding="utf-8").write(out)
+          print("SURGERY: старая Чаша сил заменена на CupCard, блок длиной", len(block))
+          print("===== НАЧАЛО УДАЛЁННОГО БЛОКА =====")
+          print(block[:400])
+          print("===== КОНЕЦ УДАЛЁННОГО БЛОКА =====")
+          EOF
+          sed -i 's/^          //' /tmp/surgery.py
+          python3 /tmp/surgery.py "$M" || echo "===== ОПЕРАЦИЯ НЕ ПРОВЕДЕНА, СТАРАЯ ЧАША ОСТАЛАСЬ ====="
+
           if [ "$(grep -c 'MimbulaCard(ctx)' "$M" || true)" = "0" ]; then
             awk 'BEGIN{done=0} { line=$0; if (done==0 && prev ~ /Arrangement\.spacedBy\(14\.dp\)/ && line ~ /\) \{/) { print line; print "        MimbulaCard(ctx)"; done=1; prev=""; next } prev=line; print }' "$M" > "$M.tmp" && mv "$M.tmp" "$M"
           fi
           awk 'BEGIN{done=0} { print } /MimbulaCard\(ctx\)/ && done==0 { print "        PensieveCard(ctx)"; done=1 }' "$M" > "$M.tmp" && mv "$M.tmp" "$M"
 
           echo "===== ПРОВЕРКА ПРАВОК ====="
+          grep -c 'CupCard(ctx)' "$M" || true
           grep -c 'MimbulaCard(ctx)' "$M" || true
           grep -c 'PensieveCard(ctx)' "$M" || true
           echo "===== КОНЕЦ ПРОВЕРКИ ====="
+
+          cat > "$SRC/Cups.kt" << 'EOF'
+          package com.protego.maxima
+
+          import androidx.compose.foundation.Image
+          import androidx.compose.foundation.clickable
+          import androidx.compose.foundation.layout.Column
+          import androidx.compose.foundation.layout.Row
+          import androidx.compose.foundation.layout.Spacer
+          import androidx.compose.foundation.layout.fillMaxWidth
+          import androidx.compose.foundation.layout.height
+          import androidx.compose.foundation.layout.padding
+          import androidx.compose.foundation.layout.width
+          import androidx.compose.material3.Card
+          import androidx.compose.material3.CardDefaults
+          import androidx.compose.material3.Text
+          import androidx.compose.runtime.Composable
+          import androidx.compose.runtime.LaunchedEffect
+          import androidx.compose.runtime.getValue
+          import androidx.compose.runtime.mutableIntStateOf
+          import androidx.compose.runtime.remember
+          import androidx.compose.runtime.setValue
+          import androidx.compose.ui.Alignment
+          import androidx.compose.ui.Modifier
+          import androidx.compose.ui.graphics.Color
+          import androidx.compose.ui.res.painterResource
+          import androidx.compose.ui.text.font.FontWeight
+          import androidx.compose.ui.unit.dp
+          import androidx.compose.ui.unit.sp
+          import kotlinx.coroutines.delay
+
+          @Composable
+          fun CupCard(ctx: android.content.Context) {
+              var state by remember { mutableIntStateOf(0) }
+              LaunchedEffect(Unit) {
+                  while (true) {
+                      state = ctx.getSharedPreferences("protego", android.content.Context.MODE_PRIVATE)
+                          .getInt("pm_energy", 0)
+                      delay(3000)
+                  }
+              }
+              val resName = when (state) {
+                  1 -> "goblet_green"
+                  2 -> "goblet_red"
+                  else -> "goblet_gold"
+              }
+              val title = when (state) {
+                  1 -> "Щадящий режим"
+                  2 -> "Кубок пуст"
+                  else -> "Сил достаточно"
+              }
+              val note = when (state) {
+                  1 -> "Зелье мягкое и зелёное. Сегодня — без подвигов, берегите себя."
+                  2 -> "Красный. Кубок отдал всё. Отдых и глоток живой воды — обязательны."
+                  else -> "Золотое зелье. Пора творить: огонь в кубке не погас."
+              }
+              Card(colors = CardDefaults.cardColors(), modifier = Modifier.fillMaxWidth().clickable {
+                  val p = ctx.getSharedPreferences("protego", android.content.Context.MODE_PRIVATE)
+                  p.edit().putInt("pm_energy", (p.getInt("pm_energy", 0) + 1) % 3).apply()
+              }) {
+                  Column(Modifier.padding(14.dp)) {
+                      Text("Кубок сил", color = Color(0xFF3A2E14), fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                      Text("Тап — сменить зелье", color = Color(0xFF8A7A50), fontSize = 11.sp)
+                      Spacer(Modifier.height(6.dp))
+                      Row(verticalAlignment = Alignment.CenterVertically) {
+                          val id = ctx.resources.getIdentifier(resName, "drawable", ctx.packageName)
+                          if (id != 0) {
+                              Image(painter = painterResource(id), contentDescription = "Кубок сил", modifier = Modifier.height(170.dp))
+                          } else {
+                              Text("🏆", fontSize = 44.sp)
+                          }
+                          Spacer(Modifier.width(12.dp))
+                          Column(Modifier.weight(1f)) {
+                              Text(title, color = Color(0xFF3A2E14), fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                              Text(note, color = Color(0xFF6B5B33), fontSize = 13.sp)
+                          }
+                      }
+                  }
+              }
+          }
+          EOF
 
           cat > "$SRC/Feather.kt" << 'EOF'
           package com.protego.maxima
@@ -564,10 +894,12 @@ jobs:
           package com.protego.maxima
 
           import android.content.Context
+          import androidx.compose.foundation.Image
           import androidx.compose.foundation.layout.Arrangement
           import androidx.compose.foundation.layout.Column
           import androidx.compose.foundation.layout.Row
           import androidx.compose.foundation.layout.fillMaxWidth
+          import androidx.compose.foundation.layout.height
           import androidx.compose.foundation.layout.heightIn
           import androidx.compose.foundation.layout.padding
           import androidx.compose.foundation.rememberScrollState
@@ -590,6 +922,7 @@ jobs:
           import androidx.compose.ui.Alignment
           import androidx.compose.ui.Modifier
           import androidx.compose.ui.graphics.Color
+          import androidx.compose.ui.res.painterResource
           import androidx.compose.ui.text.font.FontWeight
           import androidx.compose.ui.unit.dp
           import androidx.compose.ui.unit.sp
@@ -643,7 +976,16 @@ jobs:
               Card(colors = CardDefaults.cardColors(), modifier = Modifier.fillMaxWidth()) {
                   Column(Modifier.padding(14.dp)) {
                       Row(verticalAlignment = Alignment.CenterVertically) {
-                          Text("🌐", fontSize = 22.sp)
+                          val pid = ctx.resources.getIdentifier("pensive_art", "drawable", ctx.packageName)
+                          if (pid != 0) {
+                              Image(
+                                  painter = painterResource(pid),
+                                  contentDescription = "Омут памяти",
+                                  modifier = Modifier.height(48.dp)
+                              )
+                          } else {
+                              Text("🌐", fontSize = 22.sp)
+                          }
                           Column(Modifier.weight(1f).padding(start = 12.dp)) {
                               Text("Омут памяти", color = Color(0xFFF3E9D2), fontWeight = FontWeight.Bold, fontSize = 16.sp)
                               Text(
@@ -753,7 +1095,7 @@ jobs:
           }
           EOF
 
-          for g in Feather Voice Potion Plant Pensieve AiCloud Crash; do
+          for g in Feather Voice Potion Plant Pensieve AiCloud Crash Cups; do
             sed -i "s|^package com\.protego\.maxima$|package $P|" "$SRC/$g.kt"
           done
 
@@ -843,3 +1185,17 @@ jobs:
         with:
           name: ProtegoMaxima-APK
           path: app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Upload goblets
+        uses: actions/upload-artifact@v4
+        with:
+          name: ProtegoMaxima-goblets
+          path: app/src/main/res/drawable/goblet_*.png
+
+      - name: Upload sources
+        uses: actions/upload-artifact@v4
+        with:
+          name: ProtegoMaxima-sources
+          path: |
+            .github/workflows/*.kt
+            .github/workflows/AndroidManifest.xml
