@@ -142,10 +142,18 @@ jobs:
           for k in MainActivity Store Parser Ai Rewards Snitch QuickCaptureWidget; do
             f=".github/workflows/$k.kt"
             [ -f "$f" ] || continue
-            grep -q 'import com.protego.maxima.R' "$f" || \
-              sed -i '0,/^package /s//&\n\nimport com.protego.maxima.R/' "$f"
+            if ! grep -q 'import com.protego.maxima.R' "$f"; then
+              awk 'BEGIN{d=0} /^package/ && d==0 {print; print ""; print "import com.protego.maxima.R"; d=1; next} {print}' "$f" > "$f.tmp" && mv "$f.tmp" "$f"
+            fi
             cp -f "$f" "$APP/java/com/protego/maxima/$k.kt"
           done
+
+          M="$APP/java/com/protego/maxima/MainActivity.kt"
+          awk 'BEGIN{s=0} /^package/ && s==0 {print; print ""; print "import kotlin.math.min"; print "import androidx.compose.material3.OutlinedTextFieldDefaults"; s=1; next} {print}' "$M" > "$M.tmp" && mv "$M.tmp" "$M"
+
+          echo "===== БЛОК ДЛЯ АЛИСЫ: MainActivity, строки 500-525 ====="
+          nl -ba "$M" | sed -n '500,525p'
+          echo "===== КОНЕЦ БЛОКА ====="
 
           cat > "$APP/res/mipmap/ic_launcher.xml" << 'EOF'
           <?xml version="1.0" encoding="utf-8"?>
