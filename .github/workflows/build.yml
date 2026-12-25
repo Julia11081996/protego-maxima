@@ -120,7 +120,7 @@ jobs:
           EOF
 
           APP=app/src/main
-          for n in bg_autumn_1 bg_autumn_2 bg_winter_1 bg_winter_2 bg_spring_1 bg_spring_2 bg_summer_1 bg_summer_2 snitch_art pensive_art; do
+          for n in bg_autumn_1 bg_autumn_2 bg_winter_1 bg_winter_2 bg_spring_1 bg_spring_2 bg_summer_1 bg_summer_2 snitch_art pensive_art app_icon btn_pensieve btn_today; do
             f=$(find . -maxdepth 2 -name "$n.*" -not -path './.git/*' | head -1)
             if [ -n "$f" ]; then
               cp -f "$f" "$APP/res/drawable/"
@@ -151,15 +151,18 @@ jobs:
           M="$APP/java/com/protego/maxima/MainActivity.kt"
           awk 'BEGIN{s=0} /^package/ && s==0 {print; print ""; print "import kotlin.math.min"; print "import androidx.compose.material3.OutlinedTextFieldDefaults"; s=1; next} {print}' "$M" > "$M.tmp" && mv "$M.tmp" "$M"
 
-          echo "===== БЛОК ДЛЯ АЛИСЫ: MainActivity, строки 500-525 ====="
-          nl -ba "$M" | sed -n '500,525p'
-          echo "===== КОНЕЦ БЛОКА ====="
+          echo "===== БЛОК ДЛЯ АЛИСЫ №1: MainActivity, строки 505-530 ====="
+          nl -ba "$M" | sed -n '505,530p'
+          echo "===== КОНЕЦ БЛОКА №1 ====="
+          echo "===== БЛОК ДЛЯ АЛИСЫ №2: MainActivity, строки 1305-1320 ====="
+          nl -ba "$M" | sed -n '1305,1320p'
+          echo "===== КОНЕЦ БЛОКА №2 ====="
 
           cat > "$APP/res/mipmap/ic_launcher.xml" << 'EOF'
           <?xml version="1.0" encoding="utf-8"?>
           <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
               <background android:drawable="@color/icon_bg"/>
-              <foreground android:drawable="@drawable/snitch_art"/>
+              <foreground android:drawable="@drawable/app_icon"/>
           </adaptive-icon>
           EOF
           cat > "$APP/res/values/icon_colors.xml" << 'EOF'
@@ -206,21 +209,44 @@ jobs:
               android:initialLayout="@layout/quick_capture_widget"/>
           EOF
 
+          cat > "$APP/res/drawable/widget_bg.xml" << 'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+              <corners android:radius="18dp"/>
+              <gradient android:startColor="#E61B1F3B" android:endColor="#E63A2E5C" android:angle="315"/>
+          </shape>
+          EOF
+
+          cat > "$APP/res/drawable/widget_btn.xml" << 'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+              <corners android:radius="14dp"/>
+              <gradient android:startColor="#3A2E5C" android:endColor="#1B1F3B" android:angle="270"/>
+              <stroke android:width="1dp" android:color="#FFD700"/>
+          </shape>
+          EOF
+
           cat > "$APP/res/layout/quick_capture_widget.xml" << 'EOF'
           <?xml version="1.0" encoding="utf-8"?>
-          <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+          <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
               android:layout_width="match_parent"
               android:layout_height="match_parent"
-              android:orientation="vertical"
-              android:background="#B31B1F3B">
+              android:background="@drawable/widget_bg"
+              android:padding="10dp">
               <TextView
                   android:id="@+id/widget_text"
                   android:layout_width="match_parent"
                   android:layout_height="wrap_content"
-                  android:padding="12dp"
+                  android:layout_gravity="center"
+                  android:gravity="center"
                   android:textColor="#FFD700"
+                  android:shadowColor="#66000000"
+                  android:shadowDx="0"
+                  android:shadowDy="2"
+                  android:shadowRadius="4"
+                  android:textSize="16sp"
                   android:text="⚡ Захватить мысль"/>
-          </LinearLayout>
+          </FrameLayout>
           EOF
 
           echo "--- Files copied into project ---"
