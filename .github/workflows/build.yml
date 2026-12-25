@@ -123,7 +123,14 @@ jobs:
           for n in bg_autumn_1 bg_autumn_2 bg_winter_1 bg_winter_2 bg_spring_1 bg_spring_2 bg_summer_1 bg_summer_2 snitch_art pensive_art app_icon btn_pensieve btn_today; do
             f=$(find . -maxdepth 2 -name "$n.*" -not -path './.git/*' | head -1)
             if [ -n "$f" ]; then
-              cp -f "$f" "$APP/res/drawable/"
+              mime=$(file -b --mime-type "$f")
+              case "$mime" in
+                image/jpeg) ext=jpg;;
+                image/webp) ext=webp;;
+                image/gif) ext=gif;;
+                *) ext=png;;
+              esac
+              cp -f "$f" "$APP/res/drawable/$n.$ext"
             else
               cat > "$APP/res/drawable/$n.xml" << 'EOF'
           <?xml version="1.0" encoding="utf-8"?>
@@ -154,8 +161,8 @@ jobs:
           echo "===== БЛОК ДЛЯ АЛИСЫ №1: MainActivity, строки 505-530 ====="
           nl -ba "$M" | sed -n '505,530p'
           echo "===== КОНЕЦ БЛОКА №1 ====="
-          echo "===== БЛОК ДЛЯ АЛИСЫ №2: MainActivity, строки 1305-1320 ====="
-          nl -ba "$M" | sed -n '1305,1320p'
+          echo "===== БЛОК ДЛЯ АЛИСЫ №2: MainActivity, строки 1305-1325 ====="
+          nl -ba "$M" | sed -n '1305,1325p'
           echo "===== КОНЕЦ БЛОКА №2 ====="
 
           cat > "$APP/res/mipmap/ic_launcher.xml" << 'EOF'
