@@ -72,10 +72,10 @@ jobs:
               id 'org.jetbrains.kotlin.android'
           }
           android {
-              namespace 'com.protego.maxima'
+              namespace 'com.protegimaxma.app'
               compileSdk 34
               defaultConfig {
-                  applicationId "com.protego.maxima"
+                  applicationId "com.protegimaxma.app"
                   minSdk 26
                   targetSdk 34
                   versionCode 4
@@ -123,7 +123,7 @@ jobs:
           APP=app/src/main
 
           P=$(grep -m1 -oP '^package\s+\K[a-zA-Z0-9_.]+' .github/workflows/MainActivity.kt 2>/dev/null || true)
-          if [ -z "$P" ]; then P="com.protego.maxima"; fi
+          if [ -z "$P" ]; then P="com.protegimaxma.app"; fi
           echo "===== ПАКЕТ КОДА: $P ====="
           SRC="$APP/java/$(echo "$P" | tr '.' '/')"
           mkdir -p "$SRC"
