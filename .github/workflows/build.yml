@@ -78,8 +78,8 @@ jobs:
                   applicationId "com.protegimaxma.app2"
                   minSdk 26
                   targetSdk 34
-                  versionCode 15
-                  versionName "2.4"
+                  versionCode 16
+                  versionName "2.5"
               }
               buildFeatures {
                   compose true
@@ -127,41 +127,23 @@ jobs:
           SRC="$APP/java/$(echo "$P" | tr '.' '/')"
           mkdir -p "$SRC"
 
-          cat > "$APP/res/drawable/ic_launcher_xml.xml" << 'EOF'
-          <?xml version="1.0" encoding="utf-8"?>
-          <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-              <item>
-                  <shape android:shape="rectangle">
-                      <solid android:color="#1B1F3B"/>
-                  </shape>
-              </item>
-              <item
-                  android:top="62dp" android:bottom="62dp" android:left="16dp" android:right="88dp">
-                  <shape android:shape="oval">
-                      <solid android:color="#E8E8E8"/>
-                  </shape>
-              </item>
-              <item
-                  android:top="62dp" android:bottom="62dp" android:left="88dp" android:right="16dp">
-                  <shape android:shape="oval">
-                      <solid android:color="#E8E8E8"/>
-                  </shape>
-              </item>
-              <item
-                  android:top="40dp" android:bottom="40dp" android:left="40dp" android:right="40dp">
-                  <shape android:shape="oval">
-                      <solid android:color="#E2B854"/>
-                  </shape>
-              </item>
-              <item
-                  android:top="62dp" android:bottom="62dp" android:left="62dp" android:right="62dp">
-                  <shape android:shape="oval">
-                      <solid android:color="#FFF0B4"/>
-                  </shape>
-              </item>
-          </layer-list>
+          cat > /tmp/icon.py << 'EOF'
+          from PIL import Image, ImageDraw
+          img = Image.new("RGBA", (512, 512), (27, 31, 59, 255))
+          d = ImageDraw.Draw(img)
+          d.ellipse([196, 196, 316, 316], fill=(226, 184, 84, 255), outline=(250, 214, 120, 255), width=8)
+          d.ellipse([236, 236, 276, 276], fill=(255, 240, 180, 255))
+          for sgn in (-1, 1):
+              x0 = 256 + sgn * 40
+              x1 = 256 + sgn * 210
+              left, right = min(x0, x1), max(x0, x1)
+              d.ellipse([left, 210, right, 250], outline=(238, 238, 238, 255), width=10)
+              d.ellipse([left + 18, 250, right - 18, 292], outline=(226, 226, 226, 235), width=10)
+          img.save("app/src/main/res/drawable/ic_launcher.png", "PNG")
+          print("===== PNG ИКОНКА СОЗДАНА =====")
           EOF
-          echo "===== ИКОНКА СОЗДАНА (XML) ====="
+          sed -i 's/^          //' /tmp/icon.py
+          python3 /tmp/icon.py || echo "===== PNG ИКОНКА НЕ СОЗДАЛАСЬ ====="
 
           cat > /tmp/artgen.py << 'EOF'
           from PIL import Image, ImageDraw
@@ -427,7 +409,7 @@ jobs:
 
           cp -f .github/workflows/AndroidManifest.xml "$APP/" 2>/dev/null || true
           sed -i 's|@xml/quick_capture_widget|@xml/widget_meta|g' "$APP/AndroidManifest.xml" 2>/dev/null || true
-          sed -i 's|android:icon="[^"]*"|android:icon="@drawable/ic_launcher_xml"|g; s|android:roundIcon="[^"]*"|android:roundIcon="@drawable/ic_launcher_xml"|g' "$APP/AndroidManifest.xml" 2>/dev/null || true
+          sed -i 's|android:icon="[^"]*"|android:icon="@drawable/ic_launcher"|g; s|android:roundIcon="[^"]*"|android:roundIcon="@drawable/ic_launcher"|g' "$APP/AndroidManifest.xml" 2>/dev/null || true
           cp -f .github/workflows/quick_capture_widget.xml "$APP/res/layout/" 2>/dev/null || true
           cp -f .github/workflows/widget_meta.xml "$APP/res/xml/" 2>/dev/null || true
 
