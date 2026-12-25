@@ -160,9 +160,15 @@ jobs:
           sed -i 's/Store.saveTasks(ctx, list); tasks = list }/Store.saveTasks(ctx, list); tasks = list.toMutableList() }/' "$M"
           sed -i 's/Text("\$min", color = C.GoldLight/Text("\$mins", color = C.GoldLight/' "$M"
 
+          P=$(grep -m1 -oP '^package\s+\K[a-zA-Z0-9_.]+' "$M" 2>/dev/null || true)
+          if [ -z "$P" ]; then P="com.protego.maxima"; fi
+          echo "===== ПАКЕТ КОДА: $P ====="
+
+          sed -i 's|"\.MainActivity"|"'$P'.MainActivity"|g; s|"\.VoiceCaptureActivity"|"'$P'.VoiceCaptureActivity"|g; s|"\.QuickCaptureWidget"|"'$P'.QuickCaptureWidget"|g' "$APP/AndroidManifest.xml" 2>/dev/null || true
+
           grep -q 'android.permission.INTERNET' "$APP/AndroidManifest.xml" || sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' "$APP/AndroidManifest.xml"
           grep -q 'android.permission.RECORD_AUDIO' "$APP/AndroidManifest.xml" || sed -i 's|<application|<uses-permission android:name="android.permission.RECORD_AUDIO"/>\n    <application|' "$APP/AndroidManifest.xml"
-          grep -q 'VoiceCaptureActivity' "$APP/AndroidManifest.xml" || sed -i 's|</application>|    <activity android:name=".VoiceCaptureActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>\n    </application>|' "$APP/AndroidManifest.xml"
+          grep -q 'VoiceCaptureActivity' "$APP/AndroidManifest.xml" || sed -i 's|</application>|    <activity android:name=".'$P'.VoiceCaptureActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>\n    </application>|' "$APP/AndroidManifest.xml"
 
           cat > "$APP/java/com/protego/maxima/Feather.kt" << 'EOF'
           package com.protego.maxima
@@ -206,7 +212,7 @@ jobs:
           EOF
 
           cat > "$APP/java/com/protego/maxima/Voice.kt" << 'EOF'
-          package com.protego.maxima
+          package __PM_PKG__
 
           import android.content.Intent
           import android.os.Bundle
@@ -228,20 +234,12 @@ jobs:
               override fun onCreate(savedInstanceState: Bundle?) {
                   super.onCreate(savedInstanceState)
                   if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-                      val i = Intent(this, MainActivity::class.java)
-                      i.putExtra("pm_voice_error", true)
-                      i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                      startActivity(i)
-                      finish()
+                      goBack("")
                       return
                   }
                   val launcher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
                       val text = res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull() ?: ""
-                      val i = Intent(this, MainActivity::class.java)
-                      if (text.isNotBlank()) i.putExtra("pm_voice_text", text)
-                      i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                      startActivity(i)
-                      finish()
+                      goBack(text)
                   }
                   setContent {
                       Box(Modifier.fillMaxSize().background(Color(0xFF1B1F3B)), contentAlignment = Alignment.Center) {
@@ -254,8 +252,17 @@ jobs:
                   }
                   launcher.launch(intent)
               }
+
+              private fun goBack(text: String) {
+                  val i = packageManager.getLaunchIntentForPackage(packageName)
+                  if (text.isNotBlank() && i != null) i.putExtra("pm_voice_text", text)
+                  if (i != null) i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                  if (i != null) startActivity(i)
+                  finish()
+              }
           }
           EOF
+          sed -i "s|__PM_PKG__|$P|" "$APP/java/com/protego/maxima/Voice.kt"
 
           cat > "$APP/java/com/protego/maxima/AiCloud.kt" << 'EOF'
           package com.protego.maxima
