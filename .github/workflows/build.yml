@@ -160,10 +160,172 @@ jobs:
           sed -i 's/Store.saveTasks(ctx, list); tasks = list }/Store.saveTasks(ctx, list); tasks = list.toMutableList() }/' "$M"
           sed -i 's/Text("\$min", color = C.GoldLight/Text("\$mins", color = C.GoldLight/' "$M"
 
+          grep -q 'android.permission.INTERNET' "$APP/AndroidManifest.xml" || sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' "$APP/AndroidManifest.xml"
+          grep -q 'android.permission.RECORD_AUDIO' "$APP/AndroidManifest.xml" || sed -i 's|<application|<uses-permission android:name="android.permission.RECORD_AUDIO"/>\n    <application|' "$APP/AndroidManifest.xml"
+          grep -q 'VoiceCaptureActivity' "$APP/AndroidManifest.xml" || sed -i 's|</application>|    <activity android:name=".VoiceCaptureActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>\n    </application>|' "$APP/AndroidManifest.xml"
+
+          cat > "$APP/java/com/protego/maxima/Feather.kt" << 'EOF'
+          package com.protego.maxima
+
+          import androidx.compose.material3.Text
+          import androidx.compose.runtime.Composable
+          import androidx.compose.runtime.LaunchedEffect
+          import androidx.compose.runtime.getValue
+          import androidx.compose.runtime.mutableFloatStateOf
+          import androidx.compose.runtime.remember
+          import androidx.compose.runtime.setValue
+          import androidx.compose.ui.Modifier
+          import androidx.compose.ui.draw.alpha
+          import androidx.compose.ui.graphics.Color
+          import androidx.compose.ui.unit.TextUnit
+          import androidx.compose.ui.unit.sp
+
+          @Composable
+          fun FeatherText(
+              text: String,
+              modifier: Modifier = Modifier,
+              color: Color = Color(0xFFFFD700),
+              fontSize: TextUnit = 16.sp
+          ) {
+              var progress by remember(text) { mutableFloatStateOf(0f) }
+              LaunchedEffect(text) {
+                  progress = 0f
+                  for (i in 1..text.length) {
+                      kotlinx.coroutines.delay(30)
+                      progress = i.toFloat() / text.length
+                  }
+              }
+              val shown = (text.length * progress).toInt()
+              Text(
+                  text = if (shown >= text.length) text else text.take(shown),
+                  color = color,
+                  fontSize = fontSize,
+                  modifier = modifier.alpha(0.4f + 0.6f * progress)
+              )
+          }
+          EOF
+
+          cat > "$APP/java/com/protego/maxima/Voice.kt" << 'EOF'
+          package com.protego.maxima
+
+          import android.content.Intent
+          import android.os.Bundle
+          import android.speech.RecognizerIntent
+          import android.speech.SpeechRecognizer
+          import androidx.activity.ComponentActivity
+          import androidx.activity.compose.setContent
+          import androidx.activity.result.contract.ActivityResultContracts
+          import androidx.compose.foundation.background
+          import androidx.compose.foundation.layout.Box
+          import androidx.compose.foundation.layout.fillMaxSize
+          import androidx.compose.material3.Text
+          import androidx.compose.ui.Alignment
+          import androidx.compose.ui.Modifier
+          import androidx.compose.ui.graphics.Color
+          import androidx.compose.ui.unit.sp
+
+          class VoiceCaptureActivity : ComponentActivity() {
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+                      val i = Intent(this, MainActivity::class.java)
+                      i.putExtra("pm_voice_error", true)
+                      i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                      startActivity(i)
+                      finish()
+                      return
+                  }
+                  val launcher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+                      val text = res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull() ?: ""
+                      val i = Intent(this, MainActivity::class.java)
+                      if (text.isNotBlank()) i.putExtra("pm_voice_text", text)
+                      i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                      startActivity(i)
+                      finish()
+                  }
+                  setContent {
+                      Box(Modifier.fillMaxSize().background(Color(0xFF1B1F3B)), contentAlignment = Alignment.Center) {
+                          Text("Слушаю...", color = Color(0xFFFFD700), fontSize = 22.sp)
+                      }
+                  }
+                  val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                      putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                      putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
+                  }
+                  launcher.launch(intent)
+              }
+          }
+          EOF
+
+          cat > "$APP/java/com/protego/maxima/AiCloud.kt" << 'EOF'
+          package com.protego.maxima
+
+          import android.content.Context
+          import kotlinx.coroutines.Dispatchers
+          import kotlinx.coroutines.withContext
+          import org.json.JSONArray
+          import org.json.JSONObject
+          import java.net.HttpURLConnection
+          import java.net.URL
+
+          object AiCloud {
+              fun saveKey(ctx: Context, key: String) {
+                  ctx.getSharedPreferences("protego", Context.MODE_PRIVATE)
+                      .edit().putString("ai_key", key).apply()
+              }
+
+              fun loadKey(ctx: Context): String =
+                  ctx.getSharedPreferences("protego", Context.MODE_PRIVATE).getString("ai_key", "") ?: ""
+
+              suspend fun sortThought(ctx: Context, text: String): String = withContext(Dispatchers.IO) {
+                  val key = loadKey(ctx)
+                  if (key.isBlank()) return@withContext ""
+                  try {
+                      val body = JSONObject().apply {
+                          put("modelUri", "yandexgpt")
+                          put("messages", JSONArray().put(
+                              JSONObject().put("role", "user").put("text",
+                                  "Разложи мысль по категории: ДЕЛА, ПОКУПКИ, ОМУТ (идеи и воспоминания) или НАПОМИНАНИЕ. " +
+                                  "Ответь строго JSON вида {\"category\":\"...\",\"item\":\"...\",\"when\":\"дата или пусто\"}. Мысль: " + text)
+                          ))
+                      }
+                      val conn = URL("https://llm.api.cloud.yandex.net/foundationModels/v1/completion")
+                          .openConnection() as HttpURLConnection
+                      conn.requestMethod = "POST"
+                      conn.setRequestProperty("Authorization", "Api-Key $key")
+                      conn.setRequestProperty("Content-Type", "application/json")
+                      conn.doOutput = true
+                      conn.outputStream.use { it.write(body.toString().toByteArray()) }
+                      conn.inputStream.bufferedReader().readText()
+                  } catch (e: Exception) {
+                      ""
+                  }
+              }
+          }
+          EOF
+
           echo "===== ПРОВЕРКА ПРАВОК ====="
           grep -n 'toMutableList() }' "$M" | head -3
           grep -n '"\$mins"' "$M" | head -3
           echo "===== КОНЕЦ ПРОВЕРКИ ====="
+
+          echo "===== БЛОК №3: QuickCaptureWidget.kt ====="
+          cat -n "$APP/java/com/protego/maxima/QuickCaptureWidget.kt"
+          echo "===== КОНЕЦ №3 ====="
+          echo "===== БЛОК №4: макет виджета ====="
+          cat "$APP/res/layout/quick_capture_widget.xml"
+          echo "===== КОНЕЦ №4 ====="
+          echo "===== БЛОК №5: Store.kt ====="
+          cat -n "$APP/java/com/protego/maxima/Store.kt"
+          echo "===== КОНЕЦ №5 ====="
+          echo "===== БЛОК №6: Parser.kt ====="
+          cat -n "$APP/java/com/protego/maxima/Parser.kt"
+          echo "===== КОНЕЦ №6 ====="
+          echo "===== БЛОК №7: MainActivity — карта функций ====="
+          grep -n 'fun ' "$M" | head -80
+          echo "----- MainActivity, строки 1-100 -----"
+          nl -ba "$M" | sed -n '1,100p'
+          echo "===== КОНЕЦ №7 ====="
 
           cat > "$APP/res/mipmap/ic_launcher.xml" << 'EOF'
           <?xml version="1.0" encoding="utf-8"?>
