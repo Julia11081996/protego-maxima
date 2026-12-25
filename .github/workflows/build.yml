@@ -33,9 +33,6 @@ jobs:
           mkdir -p app/src/main/res/values
           mkdir -p app/src/main/res/mipmap
 
-          echo "--- Files in repo root ---"
-          ls -la
-
           cat > settings.gradle << 'EOF'
           pluginManagement {
               repositories {
@@ -84,6 +81,12 @@ jobs:
                   versionCode 1
                   versionName "1.0"
               }
+              buildFeatures {
+                  compose true
+              }
+              composeOptions {
+                  kotlinCompilerExtensionVersion '1.5.14'
+              }
               buildTypes {
                   release {
                       minifyEnabled false
@@ -101,6 +104,18 @@ jobs:
               implementation 'androidx.core:core-ktx:1.13.1'
               implementation 'androidx.appcompat:appcompat:1.7.0'
               implementation 'com.google.android.material:material:1.12.0'
+              implementation 'androidx.activity:activity-compose:1.9.0'
+              implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.8.2'
+              implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1'
+              implementation platform('androidx.compose:compose-bom:2024.05.00')
+              implementation 'androidx.compose.ui:ui'
+              implementation 'androidx.compose.ui:ui-graphics'
+              implementation 'androidx.compose.ui:ui-tooling-preview'
+              implementation 'androidx.compose.runtime:runtime'
+              implementation 'androidx.compose.foundation:foundation'
+              implementation 'androidx.compose.material3:material3'
+              implementation 'androidx.compose.material:material-icons-extended'
+              debugImplementation 'androidx.compose.ui:ui-tooling'
           }
           EOF
 
@@ -119,14 +134,17 @@ jobs:
             fi
           done
 
-          if [ -f .github/workflows/AndroidManifest.xml ]; then
-            cp -f .github/workflows/AndroidManifest.xml "$APP/"
-            sed -i 's|@xml/quick_capture_widget|@xml/widget_meta|g' "$APP/AndroidManifest.xml"
-          fi
+          cp -f .github/workflows/AndroidManifest.xml "$APP/" 2>/dev/null || true
+          sed -i 's|@xml/quick_capture_widget|@xml/widget_meta|g' "$APP/AndroidManifest.xml" 2>/dev/null || true
           cp -f .github/workflows/quick_capture_widget.xml "$APP/res/layout/" 2>/dev/null || true
           cp -f .github/workflows/widget_meta.xml "$APP/res/xml/" 2>/dev/null || true
+
           for k in MainActivity Store Parser Ai Rewards Snitch QuickCaptureWidget; do
-            cp -f ".github/workflows/$k.kt" "$APP/java/com/protego/maxima/$k.kt" 2>/dev/null || true
+            f=".github/workflows/$k.kt"
+            [ -f "$f" ] || continue
+            grep -q 'import com.protego.maxima.R' "$f" || \
+              sed -i '0,/^package /s//&\n\nimport com.protego.maxima.R/' "$f"
+            cp -f "$f" "$APP/java/com/protego/maxima/$k.kt"
           done
 
           cat > "$APP/res/mipmap/ic_launcher.xml" << 'EOF'
