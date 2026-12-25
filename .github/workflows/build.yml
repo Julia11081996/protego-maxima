@@ -78,8 +78,8 @@ jobs:
                   applicationId "com.protego.maxima"
                   minSdk 26
                   targetSdk 34
-                  versionCode 1
-                  versionName "1.0"
+                  versionCode 3
+                  versionName "1.2"
               }
               buildFeatures {
                   compose true
@@ -107,6 +107,7 @@ jobs:
               implementation 'androidx.activity:activity-compose:1.9.0'
               implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.8.2'
               implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1'
+              implementation 'androidx.work:work-runtime-ktx:2.9.0'
               implementation platform('androidx.compose:compose-bom:2024.05.00')
               implementation 'androidx.compose.ui:ui'
               implementation 'androidx.compose.ui:ui-graphics'
@@ -120,7 +121,7 @@ jobs:
           EOF
 
           APP=app/src/main
-          for n in bg_autumn_1 bg_autumn_2 bg_winter_1 bg_winter_2 bg_spring_1 bg_spring_2 bg_summer_1 bg_summer_2 snitch_art pensive_art app_icon btn_pensieve btn_today; do
+          for n in bg_autumn_1 bg_autumn_2 bg_winter_1 bg_winter_2 bg_spring_1 bg_spring_2 bg_summer_1 bg_summer_2 snitch_art pensive_art app_icon btn_pensieve btn_today mimbula_0 mimbula_1 mimbula_2 mimbula_3; do
             f=$(find . -maxdepth 2 -name "$n.*" -not -path './.git/*' | head -1)
             if [ -n "$f" ]; then
               mime=$(file -b --mime-type "$f")
@@ -140,6 +141,8 @@ jobs:
           EOF
             fi
           done
+          echo "--- Растения ---"
+          ls "$APP/res/drawable/" | grep mimbula || echo "mimbula не найдены — будет эмодзи-резерв"
 
           cp -f .github/workflows/AndroidManifest.xml "$APP/" 2>/dev/null || true
           sed -i 's|@xml/quick_capture_widget|@xml/widget_meta|g' "$APP/AndroidManifest.xml" 2>/dev/null || true
@@ -164,11 +167,32 @@ jobs:
           if [ -z "$P" ]; then P="com.protego.maxima"; fi
           echo "===== ПАКЕТ КОДА: $P ====="
 
-          sed -i 's|"\.MainActivity"|"'$P'.MainActivity"|g; s|"\.VoiceCaptureActivity"|"'$P'.VoiceCaptureActivity"|g; s|"\.QuickCaptureWidget"|"'$P'.QuickCaptureWidget"|g' "$APP/AndroidManifest.xml" 2>/dev/null || true
+          sed -i 's|"\.MainActivity"|"'$P'.MainActivity"|g; s|"\.VoiceCaptureActivity"|"'$P'.VoiceCaptureActivity"|g; s|"\.QuickCaptureWidget"|"'$P'.QuickCaptureWidget"|g; s|"\.PmActions"|"'$P'.PmActions"|g; s|"\.PmApp"|"'$P'.PmApp"|g' "$APP/AndroidManifest.xml" 2>/dev/null || true
 
           grep -q 'android.permission.INTERNET' "$APP/AndroidManifest.xml" || sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' "$APP/AndroidManifest.xml"
           grep -q 'android.permission.RECORD_AUDIO' "$APP/AndroidManifest.xml" || sed -i 's|<application|<uses-permission android:name="android.permission.RECORD_AUDIO"/>\n    <application|' "$APP/AndroidManifest.xml"
+          grep -q 'android.permission.POST_NOTIFICATIONS' "$APP/AndroidManifest.xml" || sed -i 's|<application|<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <application|' "$APP/AndroidManifest.xml"
           grep -q 'VoiceCaptureActivity' "$APP/AndroidManifest.xml" || sed -i 's|</application>|    <activity android:name=".'$P'.VoiceCaptureActivity" android:exported="false" android:theme="@android:style/Theme.Translucent.NoTitleBar"/>\n    </application>|' "$APP/AndroidManifest.xml"
+          grep -q 'PmActions' "$APP/AndroidManifest.xml" || sed -i 's|</application>|    <receiver android:name=".'$P'.PmActions" android:exported="false"/>\n    </application>|' "$APP/AndroidManifest.xml"
+          grep -q '<application[^>]*android:name=' "$APP/AndroidManifest.xml" || sed -i 's|<application|<application android:name=".'$P'.PmApp"|' "$APP/AndroidManifest.xml"
+
+          S="$APP/java/com/protego/maxima/Store.kt"
+          SF=$(grep -oP 'fun \w+\(\s*\w+:\s*Context,\s*\w+:\s*String\s*\)' "$S" 2>/dev/null | grep -v saveTasks | head -1 | sed 's/^fun //; s/(.*//' || true)
+          echo "===== ФУНКЦИЯ ОМУТА: ${SF:-НЕ НАЙДЕНА} ====="
+
+          sed -i 's|TextButton(onClick = { calMode = !calMode }) { Text(if (calMode) "Список" else "Календарь", color = C.GoldLight) }|Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) { Button(onClick = { ctx.startActivity(android.content.Intent(ctx, VoiceCaptureActivity::class.java)) }) { Text("🎙") }; TextButton(onClick = { calMode = !calMode }) { Text(if (calMode) "Список" else "Календарь", color = C.GoldLight) } }|' "$M"
+
+          sed -i 's/Что ловим/Отпусти мысли/g' "$M"
+
+          awk '{ line=$0; if (prev ~ /Arrangement\.spacedBy\(14\.dp\)/ && line ~ /\) \{/) { print line; print "        MimbulaCard(ctx)"; prev=""; next } prev=line; print }' "$M" > "$M.tmp" && mv "$M.tmp" "$M"
+
+          echo "===== ПРОВЕРКА ПРАВОК ====="
+          grep -c 'toMutableList() }' "$M"
+          grep -c '"\$mins"' "$M"
+          grep -c 'VoiceCaptureActivity::class.java' "$M"
+          grep -c 'MimbulaCard(ctx)' "$M"
+          grep -c 'Отпусти мысли' "$M"
+          echo "===== КОНЕЦ ПРОВЕРКИ ====="
 
           cat > "$APP/java/com/protego/maxima/Feather.kt" << 'EOF'
           package com.protego.maxima
@@ -233,10 +257,7 @@ jobs:
           class VoiceCaptureActivity : ComponentActivity() {
               override fun onCreate(savedInstanceState: Bundle?) {
                   super.onCreate(savedInstanceState)
-                  if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-                      goBack("")
-                      return
-                  }
+                  if (!SpeechRecognizer.isRecognitionAvailable(this)) { goBack(""); return }
                   val launcher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
                       val text = res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull() ?: ""
                       goBack(text)
@@ -246,6 +267,7 @@ jobs:
                           Text("Слушаю...", color = Color(0xFFFFD700), fontSize = 22.sp)
                       }
                   }
+                  Potion.scheduleAll(this)
                   val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                       putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                       putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
@@ -254,15 +276,212 @@ jobs:
               }
 
               private fun goBack(text: String) {
+                  if (text.isNotBlank()) {
+                      try {
+                          __PM_STORE_CALL__
+                      } catch (e: Exception) {
+                          getSharedPreferences("protego", MODE_PRIVATE).edit()
+                              .putString("pm_last_voice", text).apply()
+                      }
+                  }
                   val i = packageManager.getLaunchIntentForPackage(packageName)
-                  if (text.isNotBlank() && i != null) i.putExtra("pm_voice_text", text)
-                  if (i != null) i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                  if (i != null) startActivity(i)
+                  if (i != null) {
+                      if (text.isNotBlank()) i.putExtra("pm_voice_text", text)
+                      i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                      startActivity(i)
+                  }
                   finish()
               }
           }
           EOF
+          if [ -n "$SF" ]; then
+            sed -i "s|__PM_STORE_CALL__|Store.$SF(this, text)|" "$APP/java/com/protego/maxima/Voice.kt"
+          else
+            sed -i "s|__PM_STORE_CALL__|getSharedPreferences(\"protego\", MODE_PRIVATE).edit().putString(\"pm_last_voice\", text).apply()|" "$APP/java/com/protego/maxima/Voice.kt"
+          fi
           sed -i "s|__PM_PKG__|$P|" "$APP/java/com/protego/maxima/Voice.kt"
+
+          cat > "$APP/java/com/protego/maxima/Potion.kt" << 'EOF'
+          package com.protego.maxima
+
+          import android.app.NotificationChannel
+          import android.app.NotificationManager
+          import android.app.PendingIntent
+          import android.content.BroadcastReceiver
+          import android.content.Context
+          import android.content.Intent
+          import androidx.core.app.NotificationCompat
+          import androidx.core.app.NotificationManagerCompat
+          import androidx.work.CoroutineWorker
+          import androidx.work.ExistingPeriodicWorkPolicy
+          import androidx.work.PeriodicWorkRequestBuilder
+          import androidx.work.WorkManager
+          import androidx.work.WorkerParameters
+          import java.text.SimpleDateFormat
+          import java.util.Date
+          import java.util.Locale
+          import java.util.concurrent.TimeUnit
+
+          object Potion {
+              const val CHANNEL = "potion"
+
+              fun scheduleAll(ctx: Context) {
+                  WorkManager.getInstance(ctx).enqueueUniquePeriodicWork(
+                      "pm_potion", ExistingPeriodicWorkPolicy.KEEP,
+                      PeriodicWorkRequestBuilder<PmWorker>(15, TimeUnit.MINUTES).build()
+                  )
+              }
+
+              fun phrases() = listOf(
+                  "Пора вкусить живой воды ✨",
+                  "Живительное зелье остывает — нужен стакан 🧪",
+                  "Снитч подлетел: живой воды, срочно! ⚡",
+                  "Мимбулус смотрит с надеждой 🌱",
+                  "Профессор Стебль советует: стакан живой воды 🌿",
+                  "Зелье остыло. Стакан живой воды — и сила вернётся ✨"
+              )
+          }
+
+          class PmApp : android.app.Application() {
+              override fun onCreate() {
+                  super.onCreate()
+                  val nm = getSystemService(NotificationManager::class.java)
+                  nm.createNotificationChannel(NotificationChannel(Potion.CHANNEL, "Живая вода", NotificationManager.IMPORTANCE_DEFAULT))
+                  try { Potion.scheduleAll(this) } catch (e: Exception) { }
+              }
+          }
+
+          class PmWorker(private val c: Context, params: WorkerParameters) : CoroutineWorker(c, params) {
+              override suspend fun doWork(): Result {
+                  val p = c.getSharedPreferences("protego", Context.MODE_PRIVATE)
+                  val cal = java.util.Calendar.getInstance()
+                  val mins = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE)
+                  if (mins in 600..959) {
+                      val now = System.currentTimeMillis()
+                      val last = p.getLong("pm_last_potion", 0L)
+                      if (now - last >= 150 * 60000L) {
+                          p.edit().putLong("pm_last_potion", now).apply()
+                          val yes = PendingIntent.getBroadcast(c, 1,
+                              Intent(c, PmActions::class.java).setAction("PM_YES"),
+                              PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                          val later = PendingIntent.getBroadcast(c, 2,
+                              Intent(c, PmActions::class.java).setAction("PM_LATER"),
+                              PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                          val n = NotificationCompat.Builder(c, Potion.CHANNEL)
+                              .setSmallIcon(android.R.drawable.ic_popup_reminder)
+                              .setContentTitle("Protego Maxima")
+                              .setContentText(Potion.phrases().random())
+                              .addAction(0, "Выпила 🌿", yes)
+                              .addAction(0, "Не сейчас", later)
+                              .setAutoCancel(true)
+                              .build()
+                          try {
+                              if (android.os.Build.VERSION.SDK_INT < 33 ||
+                                  c.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                                  NotificationManagerCompat.from(c).notify(101, n)
+                              }
+                          } catch (e: Exception) { }
+                      }
+                  }
+                  return Result.success()
+              }
+          }
+
+          class PmActions : BroadcastReceiver() {
+              override fun onReceive(ctx: Context, i: Intent) {
+                  val p = ctx.getSharedPreferences("protego", Context.MODE_PRIVATE)
+                  if (i.action == "PM_YES") {
+                      val day = SimpleDateFormat("yyyyMMdd", Locale.ROOT).format(Date())
+                      val cups = p.getInt("pm_cups_$day", 0) + 1
+                      val yday = SimpleDateFormat("yyyyMMdd", Locale.ROOT).format(Date(System.currentTimeMillis() - 86400000L))
+                      val streak = if (p.getInt("pm_cups_$yday", 0) > 0) p.getInt("pm_streak", 0) + 1 else 1
+                      p.edit().putInt("pm_cups_$day", cups).putInt("pm_streak", streak).apply()
+                      val nm = ctx.getSystemService(NotificationManager::class.java)
+                      val done = NotificationCompat.Builder(ctx, Potion.CHANNEL)
+                          .setSmallIcon(android.R.drawable.ic_popup_reminder)
+                          .setContentTitle("Protego Maxima")
+                          .setContentText("Мимбулус благодарит 🌺 Стаканов сегодня: $cups")
+                          .setAutoCancel(true)
+                          .build()
+                      try { nm.notify(102, done) } catch (e: Exception) { }
+                  }
+                  ctx.getSystemService(NotificationManager::class.java).cancel(101)
+              }
+          }
+          EOF
+
+          cat > "$APP/java/com/protego/maxima/Plant.kt" << 'EOF'
+          package com.protego.maxima
+
+          import androidx.compose.foundation.Image
+          import androidx.compose.foundation.layout.Column
+          import androidx.compose.foundation.layout.Row
+          import androidx.compose.foundation.layout.Spacer
+          import androidx.compose.foundation.layout.height
+          import androidx.compose.foundation.layout.padding
+          import androidx.compose.foundation.layout.width
+          import androidx.compose.material3.Card
+          import androidx.compose.material3.CardDefaults
+          import androidx.compose.material3.Text
+          import androidx.compose.runtime.Composable
+          import androidx.compose.runtime.LaunchedEffect
+          import androidx.compose.runtime.getValue
+          import androidx.compose.runtime.mutableIntStateOf
+          import androidx.compose.runtime.remember
+          import androidx.compose.runtime.setValue
+          import androidx.compose.ui.Alignment
+          import androidx.compose.ui.Modifier
+          import androidx.compose.ui.graphics.Color
+          import androidx.compose.ui.res.painterResource
+          import androidx.compose.ui.text.font.FontWeight
+          import androidx.compose.ui.unit.dp
+          import androidx.compose.ui.unit.sp
+          import java.text.SimpleDateFormat
+          import java.util.Date
+          import java.util.Locale
+
+          @Composable
+          fun MimbulaCard(ctx: android.content.Context) {
+              var cups by remember { mutableIntStateOf(0) }
+              var streak by remember { mutableIntStateOf(0) }
+              LaunchedEffect(Unit) {
+                  while (true) {
+                      val p = ctx.getSharedPreferences("protego", android.content.Context.MODE_PRIVATE)
+                      val day = SimpleDateFormat("yyyyMMdd", Locale.ROOT).format(Date())
+                      cups = p.getInt("pm_cups_$day", 0)
+                      streak = p.getInt("pm_streak", 0)
+                      kotlinx.coroutines.delay(5000)
+                  }
+              }
+              val resName = when {
+                  cups >= 3 -> "mimbula_3"
+                  cups == 2 -> "mimbula_2"
+                  cups == 1 -> "mimbula_1"
+                  else -> "mimbula_0"
+              }
+              val note = when {
+                  cups >= 3 -> "Сияет! Мимбулус благодарит"
+                  cups == 2 -> "Доволен, но не прочь ещё стакан"
+                  cups == 1 -> "Начал оживать"
+                  else -> "Поник. Живая вода ждёт"
+              }
+              Card(colors = CardDefaults.cardColors()) {
+                  Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                      val id = ctx.resources.getIdentifier(resName, "drawable", ctx.packageName)
+                      if (id != 0) {
+                          Image(painter = painterResource(id), contentDescription = "Мимбулус мимблетония", modifier = Modifier.height(64.dp))
+                      } else {
+                          Text("🥀", fontSize = 40.sp)
+                      }
+                      Spacer(Modifier.width(12.dp))
+                      Column(Modifier.weight(1f)) {
+                          Text("Мимбулус мимблетония", color = Color(0xFFF3E9D2), fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                          Text("$note · стаканов сегодня: $cups · серия: $streak", color = Color(0xFFB8A9C9), fontSize = 12.sp)
+                      }
+                  }
+              }
+          }
+          EOF
 
           cat > "$APP/java/com/protego/maxima/AiCloud.kt" << 'EOF'
           package com.protego.maxima
@@ -311,27 +530,11 @@ jobs:
           }
           EOF
 
-          echo "===== ПРОВЕРКА ПРАВОК ====="
-          grep -n 'toMutableList() }' "$M" | head -3
-          grep -n '"\$mins"' "$M" | head -3
-          echo "===== КОНЕЦ ПРОВЕРКИ ====="
-
-          echo "===== БЛОК №3: QuickCaptureWidget.kt ====="
-          cat -n "$APP/java/com/protego/maxima/QuickCaptureWidget.kt"
-          echo "===== КОНЕЦ №3 ====="
-          echo "===== БЛОК №4: макет виджета ====="
-          cat "$APP/res/layout/quick_capture_widget.xml"
-          echo "===== КОНЕЦ №4 ====="
           echo "===== БЛОК №5: Store.kt ====="
-          cat -n "$APP/java/com/protego/maxima/Store.kt"
+          cat -n "$S" | head -60
           echo "===== КОНЕЦ №5 ====="
-          echo "===== БЛОК №6: Parser.kt ====="
-          cat -n "$APP/java/com/protego/maxima/Parser.kt"
-          echo "===== КОНЕЦ №6 ====="
           echo "===== БЛОК №7: MainActivity — карта функций ====="
           grep -n 'fun ' "$M" | head -80
-          echo "----- MainActivity, строки 1-100 -----"
-          nl -ba "$M" | sed -n '1,100p'
           echo "===== КОНЕЦ №7 ====="
 
           cat > "$APP/res/mipmap/ic_launcher.xml" << 'EOF'
