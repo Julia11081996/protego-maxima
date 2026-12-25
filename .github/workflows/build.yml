@@ -78,8 +78,8 @@ jobs:
                   applicationId "com.protegimaxma.app"
                   minSdk 26
                   targetSdk 34
-                  versionCode 6
-                  versionName "1.5"
+                  versionCode 8
+                  versionName "1.7"
               }
               buildFeatures {
                   compose true
@@ -128,7 +128,13 @@ jobs:
           SRC="$APP/java/$(echo "$P" | tr '.' '/')"
           mkdir -p "$SRC"
 
-          for n in bg_autumn_1 bg_autumn_2 bg_winter_1 bg_winter_2 bg_spring_1 bg_spring_2 bg_summer_1 bg_summer_2 snitch_art pensive_art app_icon btn_pensieve btn_today mimbula_0 mimbula_1 mimbula_2 mimbula_3; do
+          cat > /tmp/icon_b64.txt << 'EOF'
+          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
+          EOF
+          sed -i 's/^          //' /tmp/icon_b64.txt
+          base64 -d /tmp/icon_b64.txt > "$APP/res/mipmap/ic_launcher.png"
+
+          for n in bg_autumn_1 bg_autumn_2 bg_winter_1 bg_winter_2 bg_spring_1 bg_spring_2 bg_summer_1 bg_summer_2 snitch_art pensive_art btn_pensieve btn_today mimbula_0 mimbula_1 mimbula_2 mimbula_3; do
             f=$(find . -maxdepth 2 -name "$n.*" -not -path './.git/*' | head -1)
             if [ -n "$f" ]; then
               mime=$(file -b --mime-type "$f")
@@ -148,11 +154,14 @@ jobs:
           EOF
             fi
           done
-          echo "--- Растения ---"
-          ls "$APP/res/drawable/" | grep mimbula || echo "mimbula не найдены — будет эмодзи-резерв"
+
+          if ! ls "$APP/res/drawable/" | grep -q '^app_icon\.'; then
+            base64 -d /tmp/icon_b64.txt > "$APP/res/drawable/app_icon.png"
+          fi
 
           cp -f .github/workflows/AndroidManifest.xml "$APP/" 2>/dev/null || true
           sed -i 's|@xml/quick_capture_widget|@xml/widget_meta|g' "$APP/AndroidManifest.xml" 2>/dev/null || true
+          sed -i 's|android:icon="[^"]*"|android:icon="@mipmap/ic_launcher"|g; s|android:roundIcon="[^"]*"|android:roundIcon="@mipmap/ic_launcher"|g' "$APP/AndroidManifest.xml" 2>/dev/null || true
           cp -f .github/workflows/quick_capture_widget.xml "$APP/res/layout/" 2>/dev/null || true
           cp -f .github/workflows/widget_meta.xml "$APP/res/xml/" 2>/dev/null || true
 
@@ -169,8 +178,6 @@ jobs:
           awk 'BEGIN{s=0} /^package/ && s==0 {print; print ""; print "import kotlin.math.min"; print "import androidx.compose.material3.OutlinedTextFieldDefaults"; s=1; next} {print}' "$M" > "$M.tmp" && mv "$M.tmp" "$M"
           sed -i 's/Store.saveTasks(ctx, list); tasks = list }/Store.saveTasks(ctx, list); tasks = list.toMutableList() }/' "$M"
           sed -i 's/Text("\$min", color = C.GoldLight/Text("\$mins", color = C.GoldLight/' "$M"
-
-          S="$SRC/Store.kt"
 
           if [ "$(grep -c 'MimbulaCard(ctx)' "$M" || true)" = "0" ]; then
             awk 'BEGIN{done=0} { line=$0; if (done==0 && prev ~ /Arrangement\.spacedBy\(14\.dp\)/ && line ~ /\) \{/) { print line; print "        MimbulaCard(ctx)"; done=1; prev=""; next } prev=line; print }' "$M" > "$M.tmp" && mv "$M.tmp" "$M"
@@ -326,6 +333,10 @@ jobs:
           }
 
           class PmApp : android.app.Application() {
+              override fun attachBaseContext(base: android.content.Context) {
+                  super.attachBaseContext(base)
+                  CrashGuard.install(this)
+              }
               override fun onCreate() {
                   super.onCreate()
                   val nm = getSystemService(NotificationManager::class.java)
@@ -390,6 +401,60 @@ jobs:
                       try { nm.notify(102, done) } catch (e: Exception) { }
                   }
                   ctx.getSystemService(NotificationManager::class.java).cancel(101)
+              }
+          }
+          EOF
+
+          cat > "$SRC/Crash.kt" << 'EOF'
+          package com.protego.maxima
+
+          import android.app.Activity
+          import android.content.Context
+          import android.content.Intent
+          import android.os.Bundle
+          import android.widget.LinearLayout
+          import android.widget.ScrollView
+          import android.widget.TextView
+
+          class CrashActivity : Activity() {
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  val trace = getSharedPreferences("protego", MODE_PRIVATE)
+                      .getString("pm_crash", "ошибка не сохранена")
+                  val sc = ScrollView(this)
+                  val col = LinearLayout(this)
+                  col.orientation = LinearLayout.VERTICAL
+                  col.setPadding(48, 72, 48, 72)
+                  val title = TextView(this)
+                  title.text = "Протокол падения Protego Maxima"
+                  title.textSize = 18f
+                  title.setTextColor(0xFFFFD700.toInt())
+                  val tv = TextView(this)
+                  tv.text = trace
+                  tv.textSize = 13f
+                  tv.setTextColor(0xFFF3E9D2.toInt())
+                  col.addView(title)
+                  col.addView(tv)
+                  sc.addView(col)
+                  setContentView(sc)
+                  getSharedPreferences("protego", MODE_PRIVATE).edit().putString("pm_crash", "").commit()
+              }
+          }
+
+          object CrashGuard {
+              fun install(ctx: Context) {
+                  Thread.setDefaultUncaughtExceptionHandler { _, e ->
+                      try {
+                          val sw = java.io.StringWriter()
+                          e.printStackTrace(java.io.PrintWriter(sw))
+                          ctx.getSharedPreferences("protego", Context.MODE_PRIVATE)
+                              .edit().putString("pm_crash", sw.toString()).commit()
+                          val i = Intent(ctx, CrashActivity::class.java)
+                          i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                          ctx.startActivity(i)
+                      } catch (_: Exception) { }
+                      Runtime.getRuntime().exit(10)
+                  }
               }
           }
           EOF
@@ -672,7 +737,7 @@ jobs:
           }
           EOF
 
-          for g in Feather Voice Potion Plant Pensieve AiCloud; do
+          for g in Feather Voice Potion Plant Pensieve AiCloud Crash; do
             sed -i "s|^package com\.protego\.maxima$|package $P|" "$SRC/$g.kt"
           done
 
@@ -683,15 +748,9 @@ jobs:
           grep -q 'android.permission.POST_NOTIFICATIONS' "$APP/AndroidManifest.xml" || sed -i 's|<application|<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <application|' "$APP/AndroidManifest.xml"
           grep -q 'VoiceCaptureActivity' "$APP/AndroidManifest.xml" || sed -i "s|</application>|    <activity android:name=\"$P.VoiceCaptureActivity\" android:exported=\"false\" android:theme=\"@android:style/Theme.Translucent.NoTitleBar\"/>\n    </application>|" "$APP/AndroidManifest.xml"
           grep -q 'PmActions' "$APP/AndroidManifest.xml" || sed -i "s|</application>|    <receiver android:name=\"$P.PmActions\" android:exported=\"false\"/>\n    </application>|" "$APP/AndroidManifest.xml"
+          grep -q 'CrashActivity' "$APP/AndroidManifest.xml" || sed -i "s|</application>|    <activity android:name=\"$P.CrashActivity\" android:exported=\"false\"/>\n    </application>|" "$APP/AndroidManifest.xml"
           grep -q '<application[^>]*android:name=' "$APP/AndroidManifest.xml" || sed -i "s|<application|<application android:name=\"$P.PmApp\"|" "$APP/AndroidManifest.xml"
 
-          cat > "$APP/res/mipmap/ic_launcher.xml" << 'EOF'
-          <?xml version="1.0" encoding="utf-8"?>
-          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-              <background android:drawable="@color/icon_bg"/>
-              <foreground android:drawable="@drawable/app_icon"/>
-          </adaptive-icon>
-          EOF
           cat > "$APP/res/values/icon_colors.xml" << 'EOF'
           <?xml version="1.0" encoding="utf-8"?>
           <resources>
@@ -755,6 +814,13 @@ jobs:
 
       - name: Build APK
         run: gradle assembleDebug --no-daemon
+
+      - name: Diagnostics
+        run: |
+          AAPT=$(find $ANDROID_HOME/build-tools -name aapt2 | sort | tail -1)
+          echo "===== ПАСПОРТ APK ====="
+          $AAPT dump badging app/build/outputs/apk/debug/app-debug.apk | head -25 || true
+          echo "===== КОНЕЦ ПАСПОРТА ====="
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
