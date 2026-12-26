@@ -160,7 +160,7 @@ fun fmtRem(ms: Long): String {
 
 fun applyReport(c: Context, rp: Parser.Parsed) {
     val today = Store.today()
-    // Страховка: нейросеть иногда пишет «завтра» в тексте дела и ставит дату «сегодня».
+    // Страховка 1: нейросеть иногда пишет «завтра» в тексте и ставит дату «сегодня».
     // Перепроверяем: если в тексте есть «завтра»/«послезавтра» — переносим дату и чистим слово.
     fun fixTask(text: String, date: String): Pair<String, String> {
         val low = text.lowercase(Locale("ru"))
@@ -176,13 +176,20 @@ fun applyReport(c: Context, rp: Parser.Parsed) {
     }
     val ts = Store.tasks(c).toMutableList()
     for ((text, date) in rp.tasks) {
-        val (t, d) = fixTask(text, date)
+        val (t, d0) = fixTask(text, date)
+        // Страховка 2: пустая или кривая дата от нейросети — считаем делом на сегодня.
+        val d = if (Regex("\\d{4}-\\d{2}-\\d{2}").matches(d0)) d0 else today
         ts.add(Task(Store.nextId(), t, d, "", false, false, ""))
     }
+    Store.saveTasks(c, ts)
     val ps = Store.purchases(c).toMutableList()
     for (n in rp.purchases) ps.add(Store.nextId() to (n to false))
     Store.savePurchases(c, ps)
-    val ns = Store.notes(c).toMutableList(); ns.addAll(rp.notes); Store.saveNotes(c, ns)
+    val ns = Store.notes(c).toMutableList()
+    ns.addAll(rp.notes)
+    // Страховка 3: нераспознанное не исчезает в никуда — падает в заметки.
+    if (rp.unknown.isNotEmpty()) ns.addAll(rp.unknown)
+    Store.saveNotes(c, ns)
     val ms = Store.memories(c).toMutableList(); ms.addAll(rp.memories); Store.saveMemories(c, ms)
     Store.bumpCounter(c, "pensieve")
     QuickCaptureWidget.push(c)
@@ -701,15 +708,29 @@ fun TasksScreen() {
                 )
             )
             Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedTextField(
-                    value = newDate, onValueChange = { newDate = it },
-                    label = { Text("ГГГГ-ММ-ДД", color = C.Muted) }, modifier = Modifier.weight(1f), singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = C.Paper, unfocusedTextColor = C.Paper,
-                        focusedBorderColor = C.Gold, unfocusedBorderColor = C.Gold.copy(alpha = 0.4f)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .border(1.dp, C.Gold.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                        .clickable {
+                            val c0 = Calendar.getInstance()
+                            android.app.DatePickerDialog(
+                                ctx,
+                                { _, y, m, d ->
+                                    newDate = String.format(Locale.US, "%04d-%02d-%02d", y, m + 1, d)
+                                },
+                                c0.get(Calendar.YEAR), c0.get(Calendar.MONTH), c0.get(Calendar.DAY_OF_MONTH)
+                            ).show()
+                        }
+                        .padding(horizontal = 14.dp, vertical = 14.dp)
+                ) {
+                    Text(
+                        if (newDate.isEmpty()) "Выбрать дату" else newDate,
+                        color = if (newDate.isEmpty()) C.Muted else C.Paper,
+                        fontSize = 14.sp, fontFamily = TitleFont
                     )
-                )
+                }
                 OutlinedTextField(
                     value = newTime, onValueChange = { newTime = it },
                     label = { Text("ЧЧ:ММ", color = C.Muted) }, modifier = Modifier.weight(1f), singleLine = true,
