@@ -461,7 +461,7 @@ jobs:
           cp -f .github/workflows/quick_capture_widget.xml "$APP/res/layout/" 2>/dev/null || true
           cp -f .github/workflows/widget_meta.xml "$APP/res/xml/" 2>/dev/null || true
 
-          for k in MainActivity Store Parser Ai Rewards Snitch QuickCaptureWidget Dementor; do
+          for k in MainActivity Store Parser Ai Rewards Snitch QuickCaptureWidget Dementor Patronus; do
             f=".github/workflows/$k.kt"
             [ -f "$f" ] || continue
             if ! grep -q "import $P.R" "$f"; then
