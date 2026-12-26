@@ -20,7 +20,6 @@ object Parser {
     }
 
     // Книга заклинаний: бытовое дело -> волшебная формулировка.
-    // Ищется ЛЮБЫМ местом фразы, а не только началом.
     val spells = linkedMapOf(
         "надеть капу" to "Protego Dental",
         "капа" to "Protego Dental",
@@ -51,6 +50,9 @@ object Parser {
         "пожалуйста", "постараться", "попробовать"
     )
 
+    // Слова времени суток — шум в названии дела, вырезаем.
+    val timeWords = listOf("утром", "днём", "вечером", "ночью", "с утра", "с вечера")
+
     // Служебные слова в начале хвоста фразы.
     val leadings = listOf("потом", "затем", "ещё", "также", "и")
 
@@ -61,7 +63,8 @@ object Parser {
         "прочитать", "отнести", "забрать", "оплатить", "перевести", "отправить",
         "купить", "решить", "надеть", "снять", "принять", "почистить",
         "расчесать", "расчесаться", "выпить", "лечь", "встать", "измерить",
-        "заказать", "собрать", "проверить", "ответить", "выбросить", "помочь"
+        "заказать", "собрать", "проверить", "ответить", "выбросить", "помочь",
+        "посидеть", "повидаться", "встретиться", "навестить", "поговорить"
     )
 
     // Названия месяцев в родительном падеже: «31 декабря», «5 января».
@@ -75,6 +78,32 @@ object Parser {
         val low = body.lowercase(Locale("ru"))
         for ((from, to) in spells) if (low.contains(from)) return to
         return null
+    }
+
+    // Голос не ставит запятых: разрезаем фрагмент по каждому заклятию внутри него.
+    // «Надеть перед сном Капа утром расчесать волосы» -> два отдельных дела.
+    fun splitBySpells(s: String): List<String> {
+        val low = s.lowercase(Locale("ru"))
+        val starts = mutableSetOf<Int>()
+        for ((from, _) in spells) {
+            var idx = low.indexOf(from)
+            while (idx >= 0) {
+                starts.add(idx)
+                idx = low.indexOf(from, idx + from.length)
+            }
+        }
+        if (starts.size < 2) return listOf(s)
+        val sorted = starts.sorted()
+        val parts = mutableListOf<String>()
+        var prev = 0
+        for (i in 1 until sorted.size) {
+            val piece = s.substring(prev, sorted[i]).trim()
+            if (piece.isNotEmpty()) parts.add(piece)
+            prev = sorted[i]
+        }
+        val tail = s.substring(prev).trim()
+        if (tail.isNotEmpty()) parts.add(tail)
+        return parts.ifEmpty { listOf(s) }
     }
 
     // Первая буква — заглавная. uppercaseChar() работает и с кириллицей.
@@ -99,9 +128,11 @@ object Parser {
 
     fun parse(raw: String): Parsed {
         val today = Store.today()
-        val frags = raw.split(
+        val frags0 = raw.split(
             Regex("[.,;!?\n]+|\\s+и\\s+|\\s+потом\\s+|\\s+затем\\s+|\\s+а также\\s+", RegexOption.IGNORE_CASE)
         ).map { it.trim() }.filter { it.isNotEmpty() }
+        // Разрезаем и по заклятиям — голосовая расшифровка без запятых перестаёт склеивать дела.
+        val frags = frags0.flatMap { splitBySpells(it) }
         val tasks = mutableListOf<Pair<String, String>>()
         val purchases = mutableListOf<String>()
         val notes = mutableListOf<String>()
@@ -127,6 +158,9 @@ object Parser {
                     val cut = f.replaceFirst(Regex("(?i)^" + Regex.escape(w) + "\\s+"), "").trim()
                     if (cut != f && cut.isNotEmpty()) { f = cut; changed = true }
                 }
+            }
+            for (w in timeWords) {
+                f = f.replace(Regex("(?i)\\s*" + Regex.escape(w) + "\\b"), "").trim()
             }
             if (f.isEmpty()) continue
 
