@@ -119,9 +119,9 @@ object PatronusSpell {
     // Заклинание: (ответ, писал ли нейросеть, причина если нет).
     suspend fun cast(ctx: Context, input: String): Triple<String, Boolean, String> {
         val raw = Store.yandexKey(ctx).trim()
-        if (raw.isBlank()) return offlineReply(input) to false to "ключ не найден в настройках"
+        if (raw.isBlank()) return Triple(offlineReply(input), false, "ключ не найден в настройках")
         val (folder, apiKey) = parseKey(raw)
-        if (apiKey.isBlank()) return offlineReply(input) to false to "ключ пустой"
+        if (apiKey.isBlank()) return Triple(offlineReply(input), false, "ключ пустой")
         val modelUri = if (folder.isNotEmpty()) "gpt://$folder/yandexgpt-lite/latest" else "yandexgpt"
         val prompt = "Ты — Патронус человека с СДВГ: его собственная тёплая сила. " +
                 "Он написал о себе жестокую мысль. Перепиши её правдиво и тепло: " +
@@ -130,14 +130,13 @@ object PatronusSpell {
                 "2-3 коротких предложения, не больше 45 слов, по-русски, обращение на «вы». " +
                 "Никаких кавычек и пояснений — только сам текст. Его мысль: " + input
         val (answer, err) = withContext(Dispatchers.IO) { askYandex(modelUri, apiKey, prompt) }
-        if (answer.isNotBlank()) return Parser.capFirst(answer.trim()) to true to ""
-        if (err.isNotBlank()) return offlineReply(input) to false to err
-        return offlineReply(input) to false to "нейросеть ответила пустотой"
+        if (answer.isNotBlank()) return Triple(Parser.capFirst(answer.trim()), true, "")
+        if (err.isNotBlank()) return Triple(offlineReply(input), false, err)
+        return Triple(offlineReply(input), false, "нейросеть ответила пустотой")
     }
 
     // Возвращает (текст, причина ошибки: пустая строка = всё хорошо).
     private fun askYandex(modelUri: String, apiKey: String, prompt: String): Pair<String, String> {
-        var respText = ""
         return try {
             val body = JSONObject().apply {
                 put("modelUri", modelUri)
@@ -155,7 +154,7 @@ object PatronusSpell {
             conn.outputStream.use { it.write(body.toString().toByteArray()) }
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            respText = stream?.bufferedReader()?.readText() ?: ""
+            val respText = stream?.bufferedReader()?.readText() ?: ""
             if (code !in 200..299) {
                 "" to "HTTP $code · ${respText.take(140)}"
             } else {
