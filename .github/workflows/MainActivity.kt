@@ -159,9 +159,26 @@ fun fmtRem(ms: Long): String {
 }
 
 fun applyReport(c: Context, rp: Parser.Parsed) {
+    val today = Store.today()
+    // Страховка: нейросеть иногда пишет «завтра» в тексте дела и ставит дату «сегодня».
+    // Перепроверяем: если в тексте есть «завтра»/«послезавтра» — переносим дату и чистим слово.
+    fun fixTask(text: String, date: String): Pair<String, String> {
+        val low = text.lowercase(Locale("ru"))
+        return when {
+            low.contains("послезавтра") ->
+                Parser.capFirst(text.replace(Regex("(?i)\\s*послезавтра\\b"), "").trim().trimEnd('.', ',')) to
+                        maxOf(date, Store.addDays(today, 2))
+            low.contains("завтра") ->
+                Parser.capFirst(text.replace(Regex("(?i)\\s*завтра\\b"), "").trim().trimEnd('.', ',')) to
+                        maxOf(date, Store.addDays(today, 1))
+            else -> text to date
+        }
+    }
     val ts = Store.tasks(c).toMutableList()
-    for ((text, date) in rp.tasks) ts.add(Task(Store.nextId(), text, date, "", false, false, ""))
-    Store.saveTasks(c, ts)
+    for ((text, date) in rp.tasks) {
+        val (t, d) = fixTask(text, date)
+        ts.add(Task(Store.nextId(), t, d, "", false, false, ""))
+    }
     val ps = Store.purchases(c).toMutableList()
     for (n in rp.purchases) ps.add(Store.nextId() to (n to false))
     Store.savePurchases(c, ps)
