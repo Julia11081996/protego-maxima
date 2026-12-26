@@ -20,10 +20,10 @@ object Parser {
     }
 
     // Книга заклинаний: бытовое дело -> волшебная формулировка.
-    // В задаче показывается как «Заклятие (реальное дело)».
+    // Ищется ЛЮБЫМ местом фразы, а не только началом.
     val spells = linkedMapOf(
         "надеть капу" to "Protego Dental",
-        "капу" to "Protego Dental",
+        "капа" to "Protego Dental",
         "расчесать волосы" to "Charmus Capillus",
         "расчесаться" to "Charmus Capillus",
         "почистить зубы" to "Dentifricium Maxima",
@@ -44,25 +44,59 @@ object Parser {
         "позвонить маме" to "Patronus Mammae"
     )
 
-    // Хвостовые и общие слова, которые делают задачу неряшливой.
-    val tailFillers = listOf(
-        "обязательно", "пожалуйста", "хорошенько", "хорошо", "нормально",
-        "как следует", "как обычно", "с утра", "с вечера", "вечером", "утром"
+    // Слова-паразиты: убираем отовсюду, не только с начала.
+    val fillers = listOf(
+        "надо не забыть", "не забыть бы", "не забыла", "не забудь", "не забыть",
+        "надо бы", "нужно бы", "надо", "нужно", "обязательно",
+        "пожалуйста", "постараться", "попробовать"
     )
 
+    // Служебные слова в начале хвоста фразы.
+    val leadings = listOf("потом", "затем", "ещё", "также", "и")
+
+    // Бытовые глаголы: дело само по себе — уже задача, даже без даты.
+    val taskVerbs = listOf(
+        "записаться", "позвонить", "написать", "сделать", "сходить", "пойти",
+        "полить", "помыть", "погладить", "приготовить", "убрать", "изучить",
+        "прочитать", "отнести", "забрать", "оплатить", "перевести", "отправить",
+        "купить", "решить", "надеть", "снять", "принять", "почистить",
+        "расчесать", "расчесаться", "выпить", "лечь", "встать", "измерить",
+        "заказать", "собрать", "проверить", "ответить", "выбросить", "помочь"
+    )
+
+    // Названия месяцев в родительном падеже: «31 декабря», «5 января».
+    val monthWords = mapOf(
+        "января" to 1, "февраля" to 2, "марта" to 3, "апреля" to 4, "мая" to 5,
+        "июня" to 6, "июля" to 7, "августа" to 8, "сентября" to 9,
+        "октября" to 10, "ноября" to 11, "декабря" to 12
+    )
+
+    fun findSpell(body: String): String? {
+        val low = body.lowercase(Locale("ru"))
+        for ((from, to) in spells) if (low.contains(from)) return to
+        return null
+    }
+
+    // Возвращает пару: заклятие + реальное дело в скобках (или просто чистое дело).
     fun applySpell(body: String): String {
-        val low = body.lowercase(Locale("ru")).trim()
-        for ((from, to) in spells) {
-            if (low.startsWith(from)) return "$to ($body)"
+        val spell = findSpell(body)
+        val clean = body.trim().trimEnd('.', ',').replaceFirstChar { if (it.isLetter()) it.uppercase(Locale("ru")) else it }
+        return if (spell != null) "$spell ($clean)" else clean
+    }
+
+    // Дата из числа и месяца: прошедшая дата автоматически переносится на следующий год.
+    fun makeDate(year: Int, month: Int, day: Int, today: String): String {
+        var candidate = String.format(Locale.US, "%04d-%02d-%02d", year, month, day.coerceIn(1, 31))
+        if (candidate < today) {
+            candidate = String.format(Locale.US, "%04d-%02d-%02d", year + 1, month, day.coerceIn(1, 31))
         }
-        // Без заклятия — просто с заглавной буквы, без скобок.
-        return body.replaceFirstChar { it.uppercase(Locale("ru")) }
+        return candidate
     }
 
     fun parse(raw: String): Parsed {
         val today = Store.today()
         val frags = raw.split(
-            Regex("[.,;\n]+|\\s+и\\s+|\\s+потом\\s+|\\s+затем\\s+", RegexOption.IGNORE_CASE)
+            Regex("[.,;!?\n]+|\\s+и\\s+|\\s+потом\\s+|\\s+затем\\s+|\\s+а также\\s+", RegexOption.IGNORE_CASE)
         ).map { it.trim() }.filter { it.isNotEmpty() }
         val tasks = mutableListOf<Pair<String, String>>()
         val purchases = mutableListOf<String>()
@@ -76,74 +110,98 @@ object Parser {
             "четверг" to 4, "пятницу" to 5, "пятница" to 5,
             "субботу" to 6, "суббота" to 6, "воскресенье" to 7
         )
-        val taskVerbs = listOf("записаться", "позвонить", "написать", "сделать", "сходить", "пойти",
-            "полить", "помыть", "погладить", "приготовить", "убрать", "изучить", "прочитать",
-            "отнести", "забрать", "оплатить", "перевести", "отправить", "купить", "решить")
 
-        for (frag in frags) {
-            // Снимаем вводные слова цепочкой: «надо не забыть» → «не забыть» → пусто.
-            var f = frag
-            while (true) {
-                val stripped = f.replaceFirst(
-                    Regex("^(и|а|также|не забыть|не забыть бы|не забыла|не забудь|надо|нужно|помни|запомнить|запиши|записать)\\s+",
-                        RegexOption.IGNORE_CASE), ""
-                ).trim()
-                if (stripped == f || stripped.isEmpty()) break
-                f = stripped
+        for (frag0 in frags) {
+            var f = frag0
+            for (w in fillers) {
+                f = f.replace(Regex("(?i)\\s*" + Regex.escape(w) + "\\b"), "").trim()
+            }
+            var changed = true
+            while (changed) {
+                changed = false
+                for (w in leadings) {
+                    val cut = f.replaceFirst(Regex("(?i)^" + Regex.escape(w) + "\\s+"), "").trim()
+                    if (cut != f && cut.isNotEmpty()) { f = cut; changed = true }
+                }
             }
             if (f.isEmpty()) continue
 
             var time = ""
             val tm = Regex("(\\d{1,2})[:.]\\s?(\\d{2})").find(f)
-            if (tm != null) time = tm.groupValues[1].padStart(2, '0') + ":" + tm.groupValues[2]
+            if (tm != null) {
+                time = tm.groupValues[1].padStart(2, '0') + ":" + tm.groupValues[2]
+                f = f.replaceFirst(tm.value, "").trim()
+            }
 
             var date = today
             var hasDate = false
             val low = f.lowercase(Locale("ru"))
-            if (low.contains("послезавтра")) { date = Store.addDays(today, 2); hasDate = true }
-            else if (low.contains("завтра")) { date = Store.addDays(today, 1); hasDate = true }
-            else if (low.contains("сегодня")) { hasDate = true }
-            else {
+
+            if (low.contains("послезавтра")) {
+                date = Store.addDays(today, 2); hasDate = true
+                f = f.replace(Regex("(?i)\\s*послезавтра\\b"), "").trim()
+            } else if (low.contains("завтра")) {
+                date = Store.addDays(today, 1); hasDate = true
+                f = f.replace(Regex("(?i)\\s*завтра\\b"), "").trim()
+            } else if (low.contains("сегодня")) {
+                hasDate = true
+                f = f.replace(Regex("(?i)\\s*сегодня\\b"), "").trim()
+            } else {
                 for ((k, v) in dowWords) {
-                    if (low.contains(k)) { date = nextDow(today, v); hasDate = true; break }
+                    if (low.contains(k)) {
+                        date = nextDow(today, v); hasDate = true
+                        f = f.replace(Regex("(?i)\\s*" + Regex.escape(k) + "\\b"), "").trim()
+                        break
+                    }
                 }
             }
+
+            // «31 декабря» словами
+            if (!hasDate) {
+                val mw = Regex("(\\d{1,2})\\s+(января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)", RegexOption.IGNORE_CASE).find(f)
+                if (mw != null) {
+                    val dd = mw.groupValues[1].toInt().coerceIn(1, 31)
+                    val mo = monthWords[mw.groupValues[2].lowercase(Locale("ru"))] ?: 1
+                    date = makeDate(today.substring(0, 4).toInt(), mo, dd, today)
+                    hasDate = true
+                    dates.add(mw.value)
+                    f = f.replaceFirst(mw.value, "").trim()
+                }
+            }
+
+            // «31.12» цифрами
             if (!hasDate) {
                 val dm = Regex("(\\d{1,2})[.\\-/](\\d{1,2})").find(f)
                 if (dm != null) {
-                    val dd = dm.groupValues[1].padStart(2, '0')
-                    val mm = dm.groupValues[2].padStart(2, '0')
-                    date = today.substring(0, 4) + "-" + mm + "-" + dd
+                    val dd = dm.groupValues[1].toInt().coerceIn(1, 31)
+                    val mo = dm.groupValues[2].toInt().coerceIn(1, 12)
+                    date = makeDate(today.substring(0, 4).toInt(), mo, dd, today)
                     hasDate = true
+                    dates.add(dm.value)
+                    f = f.replaceFirst(dm.value, "").trim()
                 }
             }
-            val dm2 = Regex("(\\d{1,2})[.\\-/](\\d{1,2})").find(f)
-            if (dm2 != null) dates.add(dm2.value)
 
-            var body = f
-            if (tm != null) body = body.replaceFirst(tm.value, "").trim()
-            // Снимаем хвостовые общие слова: «расчесать волосы утром» → «расчесать волосы».
-            var changed = true
-            while (changed) {
-                changed = false
-                for (t in tailFillers) {
-                    val cut = body.replaceFirst(
-                        Regex("(?i)\\s*" + Regex.escape(t) + "$"), ""
-                    ).trim().trimEnd(',', '.')
-                    if (cut != body && cut.isNotEmpty()) { body = cut; changed = true }
-                }
-            }
-            if (body.isEmpty()) { unknown.add(frag); continue }
+            f = f.replaceFirstChar { if (it.isLetter()) it.uppercase(Locale("ru")) else it }
+            if (f.isEmpty()) { unknown.add(frag0); continue }
 
-            val isPurchase = Regex("^(купить|куплю|заказать|в список)", RegexOption.IGNORE_CASE).containsMatchIn(low)
-            val isMemory = Regex("^(я нашл|я увидел|я заметил|я вспомн|запомни|снился|снилось|как красиво)", RegexOption.IGNORE_CASE).containsMatchIn(low)
-            val isTask = hasDate || taskVerbs.any { low.startsWith(it) }
+            val lowBody = f.lowercase(Locale("ru"))
+            val spell = findSpell(f)
+            val isPurchase = Regex("^(купить|куплю|заказать|в список)", RegexOption.IGNORE_CASE).containsMatchIn(lowBody)
+            val isMemory = Regex("^(я нашл|я увидел|я заметил|я вспомн|запомни|снился|снилось|как красиво)", RegexOption.IGNORE_CASE).containsMatchIn(lowBody)
+            val isTask = hasDate || spell != null || taskVerbs.any { lowBody.startsWith(it) }
 
             when {
-                isPurchase -> purchases.add(body)
-                isMemory -> memories.add(body)
-                isTask -> tasks.add(applySpell(body) to date)
-                else -> notes.add(body)
+                isPurchase -> {
+                    var p = f.replaceFirst(
+                        Regex("^(купить|куплю|заказать)\\s+", RegexOption.IGNORE_CASE), ""
+                    ).trim()
+                    if (p.isEmpty()) p = f
+                    purchases.add(p.replaceFirstChar { it.uppercase(Locale("ru")) })
+                }
+                isMemory -> memories.add(f)
+                isTask -> tasks.add(applySpell(f) to date)
+                else -> notes.add(f)
             }
         }
         return Parsed(tasks, purchases, notes, memories, dates, unknown)
