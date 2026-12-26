@@ -77,10 +77,14 @@ object Parser {
         return null
     }
 
+    // Первая буква — заглавная. uppercaseChar() работает и с кириллицей.
+    fun capFirst(s: String): String =
+        s.replaceFirstChar { if (it.isLetter()) it.uppercaseChar() else it }
+
     // Возвращает пару: заклятие + реальное дело в скобках (или просто чистое дело).
     fun applySpell(body: String): String {
         val spell = findSpell(body)
-        val clean = body.trim().trimEnd('.', ',').replaceFirstChar { if (it.isLetter()) it.uppercase(Locale("ru")) else it }
+        val clean = capFirst(body.trim().trimEnd('.', ','))
         return if (spell != null) "$spell ($clean)" else clean
     }
 
@@ -182,7 +186,7 @@ object Parser {
                 }
             }
 
-            f = f.replaceFirstChar { if (it.isLetter()) it.uppercase(Locale("ru")) else it }
+            f = capFirst(f)
             if (f.isEmpty()) { unknown.add(frag0); continue }
 
             val lowBody = f.lowercase(Locale("ru"))
@@ -197,7 +201,7 @@ object Parser {
                         Regex("^(купить|куплю|заказать)\\s+", RegexOption.IGNORE_CASE), ""
                     ).trim()
                     if (p.isEmpty()) p = f
-                    purchases.add(p.replaceFirstChar { it.uppercase(Locale("ru")) })
+                    purchases.add(capFirst(p))
                 }
                 isMemory -> memories.add(f)
                 isTask -> tasks.add(applySpell(f) to date)
