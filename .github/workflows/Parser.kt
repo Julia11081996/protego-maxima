@@ -19,9 +19,51 @@ object Parser {
         return d
     }
 
+    // Книга заклинаний: бытовое дело -> волшебная формулировка.
+    // В задаче показывается как «Заклятие (реальное дело)».
+    val spells = linkedMapOf(
+        "надеть капу" to "Protego Dental",
+        "капу" to "Protego Dental",
+        "расчесать волосы" to "Charmus Capillus",
+        "расчесаться" to "Charmus Capillus",
+        "почистить зубы" to "Dentifricium Maxima",
+        "выпить воды" to "Живая вода",
+        "стакан воды" to "Живая вода",
+        "поспать" to "Somnus Sopor",
+        "лечь спать" to "Somnus Sopor",
+        "сделать зарядку" to "Evocatio Corporis",
+        "зарядка" to "Evocatio Corporis",
+        "помыть посуду" to "Scourgify: посуда",
+        "убрать квартиру" to "Scourgify: убранство",
+        "убраться" to "Scourgify",
+        "полить цветы" to "Herbis Vitae: полив",
+        "принять душ" to "Aquarium Purificus",
+        "принять ванну" to "Balneum Magnum",
+        "встать с кровати" to "Leviosa: подъём",
+        "сделать уроки" to "Homeworkus Scriptus",
+        "позвонить маме" to "Patronus Mammae"
+    )
+
+    // Хвостовые и общие слова, которые делают задачу неряшливой.
+    val tailFillers = listOf(
+        "обязательно", "пожалуйста", "хорошенько", "хорошо", "нормально",
+        "как следует", "как обычно", "с утра", "с вечера", "вечером", "утром"
+    )
+
+    fun applySpell(body: String): String {
+        val low = body.lowercase(Locale("ru")).trim()
+        for ((from, to) in spells) {
+            if (low.startsWith(from)) return "$to ($body)"
+        }
+        // Без заклятия — просто с заглавной буквы, без скобок.
+        return body.replaceFirstChar { it.uppercase(Locale("ru")) }
+    }
+
     fun parse(raw: String): Parsed {
         val today = Store.today()
-        val frags = raw.split(Regex("[.,;\n]+")).map { it.trim() }.filter { it.isNotEmpty() }
+        val frags = raw.split(
+            Regex("[.,;\n]+|\\s+и\\s+|\\s+потом\\s+|\\s+затем\\s+", RegexOption.IGNORE_CASE)
+        ).map { it.trim() }.filter { it.isNotEmpty() }
         val tasks = mutableListOf<Pair<String, String>>()
         val purchases = mutableListOf<String>()
         val notes = mutableListOf<String>()
@@ -39,10 +81,16 @@ object Parser {
             "отнести", "забрать", "оплатить", "перевести", "отправить", "купить", "решить")
 
         for (frag in frags) {
-            var f = frag.replace(
-                Regex("^(и|а|также|не забыть|не забыть бы|не забыла|не забудь|надо|нужно|помни|запомнить|запиши|записать)\\s+",
-                    RegexOption.IGNORE_CASE), ""
-            ).trim()
+            // Снимаем вводные слова цепочкой: «надо не забыть» → «не забыть» → пусто.
+            var f = frag
+            while (true) {
+                val stripped = f.replaceFirst(
+                    Regex("^(и|а|также|не забыть|не забыть бы|не забыла|не забудь|надо|нужно|помни|запомнить|запиши|записать)\\s+",
+                        RegexOption.IGNORE_CASE), ""
+                ).trim()
+                if (stripped == f || stripped.isEmpty()) break
+                f = stripped
+            }
             if (f.isEmpty()) continue
 
             var time = ""
@@ -51,7 +99,7 @@ object Parser {
 
             var date = today
             var hasDate = false
-            val low = f.lowercase(Locale.US)
+            val low = f.lowercase(Locale("ru"))
             if (low.contains("послезавтра")) { date = Store.addDays(today, 2); hasDate = true }
             else if (low.contains("завтра")) { date = Store.addDays(today, 1); hasDate = true }
             else if (low.contains("сегодня")) { hasDate = true }
@@ -74,6 +122,17 @@ object Parser {
 
             var body = f
             if (tm != null) body = body.replaceFirst(tm.value, "").trim()
+            // Снимаем хвостовые общие слова: «расчесать волосы утром» → «расчесать волосы».
+            var changed = true
+            while (changed) {
+                changed = false
+                for (t in tailFillers) {
+                    val cut = body.replaceFirst(
+                        Regex("(?i)\\s*" + Regex.escape(t) + "$"), ""
+                    ).trim().trimEnd(',', '.')
+                    if (cut != body && cut.isNotEmpty()) { body = cut; changed = true }
+                }
+            }
             if (body.isEmpty()) { unknown.add(frag); continue }
 
             val isPurchase = Regex("^(купить|куплю|заказать|в список)", RegexOption.IGNORE_CASE).containsMatchIn(low)
@@ -83,7 +142,7 @@ object Parser {
             when {
                 isPurchase -> purchases.add(body)
                 isMemory -> memories.add(body)
-                isTask -> tasks.add(body to date)
+                isTask -> tasks.add(applySpell(body) to date)
                 else -> notes.add(body)
             }
         }
