@@ -133,7 +133,7 @@ object DementorBreaker {
         "Сделать один медленный выдох.",
         "Коснуться того, о чём идёт речь. Только коснуться.",
         "Дать себе первые тридцать секунд. Больше не надо.",
-        "Продолжить, пока легко.",
+        "Продолжать, пока легко.",
         "Закончить и отойти с чистой совестью."
     )
 
@@ -414,7 +414,7 @@ fun DementorOverlay(onClose: () -> Unit, onWin: () -> Unit) {
                                 for (i in 0 until shown) {
                                     val isDone = doneSet.contains(i)
                                     val isSkipped = skippedSet.contains(i)
-                                    val shift = (i % 3) * 9.dp - 4.dp
+                                    val shift = ((i % 3) * 9 - 4).dp
                                     val tilt = if (i % 2 == 0) -0.6f else 0.8f
                                     Column(
                                         Modifier
@@ -445,7 +445,7 @@ fun DementorOverlay(onClose: () -> Unit, onWin: () -> Unit) {
                                 // Текущий шаг: пишется на глазах. Сама строка — кнопка.
                                 if (current < steps.size) {
                                     val s = steps[current]
-                                    val shift = (current % 3) * 9.dp - 4.dp
+                                    val shift = ((current % 3) * 9 - 4).dp
                                     val tilt = if (current % 2 == 0) -0.6f else 0.8f
 
                                     when {
