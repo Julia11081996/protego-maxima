@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Bundle
 import android.speech.RecognizerIntent
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -38,6 +39,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -85,7 +87,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -177,6 +178,18 @@ fun Root(startTab: Int) {
     var showSnitch by rememberSaveable { mutableStateOf(false) }
     var showRoom by rememberSaveable { mutableStateOf(false) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
+
+    // Кнопка «назад»: сначала закрывает оверлей, потом возвращает на «Сегодня»,
+    // и только с «Сегодня» выходит из приложения.
+    BackHandler(enabled = showSnitch || showRoom || showSettings || tab != 0) {
+        when {
+            showSnitch -> showSnitch = false
+            showRoom -> showRoom = false
+            showSettings -> showSettings = false
+            tab != 0 -> tab = 0
+        }
+    }
+
     Box(Modifier.fillMaxSize().background(C.DeepBlue)) {
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -355,7 +368,6 @@ fun Chip(text: String, sel: Boolean, tint: Color = C.Gold, onClick: () -> Unit) 
 
 // ---------- Чаша сил ----------
 
-// Компактная Чаша: настоящий золотой кубок, зелье живое, три чипа. Не простыня.
 @Composable
 fun ChaliceCompact(energy: Int, onSet: (Int) -> Unit) {
     val liquidTarget = when (energy) {
@@ -446,7 +458,7 @@ fun MiniChalice(liquid: Color, glow: Float) {
         drawCircle(liquid.copy(alpha = 0.18f * glow), radius = bowlW * 0.8f, center = Offset(cx, h * 0.3f))
         drawOval(liquid, topLeft = Offset(cx - bowlW / 2 + 3.dp.toPx(), h * 0.14f), size = Size(bowlW - 6.dp.toPx(), bowlH - 6.dp.toPx()))
         drawOval(C.Gold, topLeft = Offset(cx - bowlW / 2, h * 0.12f), size = Size(bowlW, bowlH), style = Stroke(width = 2.dp.toPx()))
-        drawLine(C.Gold, Offset(cx, h * 0.52f), Offset(cx, h * 0.8f), strokeWidth = 2.5f, cap = StrokeCap.Round)
+        drawLine(C.Gold, Offset(cx, h * 0.52f), Offset(cx, h * 0.8f), strokeWidth = 2.5.dp.toPx(), cap = StrokeCap.Round)
         drawOval(C.Gold, topLeft = Offset(cx - w * 0.2f, h * 0.8f), size = Size(w * 0.4f, h * 0.12f), style = Stroke(width = 2.dp.toPx()))
     }
 }
@@ -457,7 +469,7 @@ fun MiniChalice(liquid: Color, glow: Float) {
 fun TodayScreen(onSnitch: () -> Unit, onRoom: () -> Unit, onSettings: () -> Unit, goTo: (Int) -> Unit) {
     val ctx = LocalContext.current
     LaunchedEffect(Unit) { Store.carryOver(ctx) }
-    var tasks by remember { mutableStateOf(Store.tasks(ctx)) }
+    var tasks by remember { mutableStateOf(Store.tasks(ctx).toMutableList()) }
     var energy by remember { mutableIntStateOf(Store.energy(ctx)) }
     var showReward by remember { mutableStateOf(false) }
     val cal = Calendar.getInstance()
@@ -627,7 +639,7 @@ fun TasksScreen() {
     var repDays by remember { mutableStateOf(setOf<Int>()) }
     var showReward by remember { mutableStateOf(false) }
 
-    fun save(list: List<Task>) { Store.saveTasks(ctx, list); tasks = list }
+    fun save(list: List<Task>) { Store.saveTasks(ctx, list); tasks = list.toMutableList() }
 
     Column(
         Modifier.fillMaxSize().background(C.DeepBlue).verticalScroll(rememberScrollState())
@@ -1018,7 +1030,8 @@ fun PensieveScreen() {
     }
 }
 
-// Картинка Омута с живой водой: тихая рябь и блики поверх фотографии.
+// Картинка Омута с живой водой. Прозрачность бликов защищена от отрицательных значений —
+// она и вызывала первое падение.
 @Composable
 fun PensiveImage(resId: Int) {
     Box(Modifier.fillMaxWidth().height(230.dp).clip(RoundedCornerShape(20.dp))) {
@@ -1027,18 +1040,21 @@ fun PensiveImage(resId: Int) {
             modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop
         )
         val t = rememberInfiniteTransition(label = "water")
-        val a by t.animateFloat(0.05f, 0.28f, infiniteRepeatable(tween(2400), RepeatMode.Reverse), label = "a")
-        val drift by t.animateFloat(-18f, 18f, infiniteRepeatable(tween(5200, easing = LinearEasing), RepeatMode.Reverse), label = "drift")
+        val a by t.animateFloat(0.08f, 0.30f, infiniteRepeatable(tween(2400), RepeatMode.Reverse), label = "a")
+        val drift by t.animateFloat(-18f, 18f, infiniteRepeatable(tween(5200), RepeatMode.Reverse), label = "drift")
         Canvas(Modifier.fillMaxSize()) {
             val w = size.width; val h = size.height
             repeat(3) { i ->
-                val yy = h * (0.52f + i * 0.13f)
-                drawLine(
-                    Color(0xFFBFE3FF).copy(alpha = a - i * 0.04f),
-                    Offset(w * 0.2f + drift * (i + 1) * 0.3f, yy),
-                    Offset(w * 0.8f - drift * (i + 1) * 0.3f, yy + 2f),
-                    strokeWidth = 2f, cap = StrokeCap.Round
-                )
+                val alpha = (a - i * 0.03f).coerceIn(0f, 1f)
+                if (alpha > 0f) {
+                    val yy = h * (0.52f + i * 0.13f)
+                    drawLine(
+                        Color(0xFFBFE3FF).copy(alpha = alpha),
+                        Offset(w * 0.2f + drift * (i + 1) * 0.3f, yy),
+                        Offset(w * 0.8f - drift * (i + 1) * 0.3f, yy + 2f),
+                        strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round
+                    )
+                }
             }
         }
     }
@@ -1053,7 +1069,7 @@ fun ShimmerBowl() {
         val cx = size.width / 2; val cy = size.height / 2
         drawCircle(Color(0xFF22405E), radius = size.width * 0.28f, center = Offset(cx, cy))
         drawCircle(Color(0xFF9FC6E8).copy(alpha = a), radius = size.width * 0.24f, center = Offset(cx, cy))
-        drawCircle(Color(0xFFBFD9FF).copy(alpha = (1f - r) * 0.5f), radius = size.width * (0.24f + r * 0.22f), center = Offset(cx, cy), style = Stroke(width = 2.dp.toPx()))
+        drawCircle(Color(0xFFBFD9FF).copy(alpha = ((1f - r) * 0.5f).coerceIn(0f, 1f)), radius = size.width * (0.24f + r * 0.22f), center = Offset(cx, cy), style = Stroke(width = 2.dp.toPx()))
         drawCircle(C.Gold, radius = size.width * 0.29f, center = Offset(cx, cy), style = Stroke(width = 3.dp.toPx()))
     }
 }
@@ -1121,8 +1137,9 @@ fun HogsmeadeScreen() {
 
 // ---------- SNITCH OVERLAY ----------
 
-// Настоящий снитч: ваша картинка с порхающим покачиванием, как у колибри.
-// Если картинки в репозитории нет — рисуется снитч с машущими крыльями.
+// Настоящий снитч: картинка с порхающим покачиванием, как у колибри.
+// Покачивание сделано смещением (offset), а не отступом — отрицательные
+// значения теперь допустимы. Это и было второе падение.
 @Composable
 fun FlyingSnitch(flying: Boolean, calm: Boolean, folded: Boolean) {
     val ctx = LocalContext.current
@@ -1139,9 +1156,9 @@ fun FlyingSnitch(flying: Boolean, calm: Boolean, folded: Boolean) {
                 painterResource(artId), contentDescription = "Золотой снитч",
                 modifier = Modifier
                     .fillMaxSize()
+                    .offset(y = (bob * 4).dp)
                     .scale(if (flying) 1f + shine * 0.04f else 1f)
-                    .rotate(if (folded) 0f else flap * 0.12f)
-                    .padding(top = bob.dp * 4),
+                    .rotate(if (folded) 0f else flap * 0.12f),
                 contentScale = ContentScale.Fit
             )
             if (folded) {
@@ -1168,14 +1185,14 @@ fun FlyingSnitch(flying: Boolean, calm: Boolean, folded: Boolean) {
                             cx + side * w * 0.30f, cy - w * 0.05f,
                             cx + side * w * 0.13f, cy, cx, cy
                         )
-                        drawPath(path, Color(0xFFE8E4D8).copy(alpha = 0.5f + shine * 0.45f))
+                        drawPath(path, Color(0xFFE8E4D8).copy(alpha = (0.5f + shine * 0.45f).coerceIn(0f, 1f)))
                         drawPath(path, C.Gold, style = Stroke(width = 2.dp.toPx()))
                     }
                 }
             }
             drawCircle(C.Gold, radius = r, center = Offset(cx, cy))
             drawCircle(Color(0xFFB8892E), radius = r, center = Offset(cx, cy), style = Stroke(width = 3.dp.toPx()))
-            drawCircle(C.GoldLight.copy(alpha = shine * 0.8f), radius = r * 0.5f, center = Offset(cx - r * 0.28f, cy - r * 0.28f))
+            drawCircle(C.GoldLight.copy(alpha = (shine * 0.8f).coerceIn(0f, 1f)), radius = r * 0.5f, center = Offset(cx - r * 0.28f, cy - r * 0.28f))
             if (folded) {
                 drawLine(C.GoldDark, Offset(cx - r * 0.9f, cy), Offset(cx - r * 0.4f, cy), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
                 drawLine(C.GoldDark, Offset(cx + r * 0.4f, cy), Offset(cx + r * 0.9f, cy), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
@@ -1192,6 +1209,8 @@ fun SnitchOverlay(onClose: () -> Unit) {
     var custom by remember { mutableStateOf("") }
     var finished by remember { mutableStateOf(false) }
     var showReward by remember { mutableStateOf(false) }
+
+    BackHandler { onClose() }
 
     LaunchedEffect(state) {
         while (state == 1) {
@@ -1336,6 +1355,8 @@ fun RoomOverlay(onClose: () -> Unit) {
     var ritualText by remember { mutableStateOf("") }
     var ritualTime by remember { mutableStateOf("") }
 
+    BackHandler { onClose() }
+
     Box(
         Modifier.fillMaxSize().background(Color(0xF20B1526)),
         contentAlignment = Alignment.Center
@@ -1462,6 +1483,9 @@ fun SettingsOverlay(onClose: () -> Unit) {
     val ctx = LocalContext.current
     var key by remember { mutableStateOf(Store.yandexKey(ctx)) }
     val bgNames = listOf("Авто", "Осень", "Зима", "Весна", "Лето")
+
+    BackHandler { onClose() }
+
     Box(Modifier.fillMaxSize().background(Color(0xB30B1526)), contentAlignment = Alignment.Center) {
         Surface(color = C.Glass, shape = RoundedCornerShape(20.dp), border = androidx.compose.foundation.BorderStroke(1.dp, C.Gold.copy(alpha = 0.4f))) {
             Column(
