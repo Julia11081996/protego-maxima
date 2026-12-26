@@ -19,8 +19,8 @@ object Parser {
         return d
     }
 
-    // Книга заклинаний. Ключи — все формы слов, чтобы ловить голос без запятых
-    // и падежи: «капа», «капу», «капе», «зубы», «воду» и т.д.
+    // Книга заклинаний: бытовое дело -> волшебная формулировка.
+    // Ключи — все формы слов, чтобы ловить голос без запятых и падежи.
     val spells = linkedMapOf(
         "надеть капу" to "Protego Dental",
         "капа" to "Protego Dental",
@@ -35,8 +35,8 @@ object Parser {
         "выпить воды" to "Живая вода",
         "выпить воду" to "Живая вода",
         "стакан воды" to "Живая вода",
-        "воды" to "Живая вода",
         "поспать" to "Somnus Sopor",
+        "спать" to "Somnus Sopor",
         "лечь спать" to "Somnus Sopor",
         "сделать зарядку" to "Evocatio Corporis",
         "зарядка" to "Evocatio Corporis",
@@ -63,7 +63,7 @@ object Parser {
     // Слова времени суток — шум в названии дела, вырезаем.
     val timeWords = listOf("утром", "днём", "вечером", "ночью", "с утра", "с вечера")
 
-    // Служебные слова в начале хвоста фразы.
+    // Служебные слова в начале куска.
     val leadings = listOf("в", "на", "потом", "затем", "ещё", "также", "и")
 
     // Бытовые глаголы: дело само по себе — уже задача, даже без даты.
@@ -77,7 +77,7 @@ object Parser {
         "посидеть", "повидаться", "встретиться", "навестить", "поговорить"
     )
 
-    // Глаголы покупок: тоже точки нарезки — «...купить молоко» отрывается отдельным пунктом.
+    // Глаголы покупок: якоря нарезки — «...купить молоко» отрывается отдельным пунктом.
     val buyVerbs = listOf("купить", "куплю", "заказать")
 
     // Названия месяцев в родительном падеже: «31 декабря», «5 января».
@@ -93,84 +93,6 @@ object Parser {
         return null
     }
 
-    // Нарезка фрагмента: точки — заклятия (все формы) и глаголы покупок.
-    // Кусок текста без якорей (заклятия/покупки), стоящий ПЕРЕД заклятием,
-    // прицепляется к заклятию: «надеть перед сном» + «капу» = одно дело.
-    fun splitSmart(s: String): List<String> {
-        val low = s.lowercase(Locale("ru"))
-        data class Trig(val start: Int, val end: Int, val isSpell: Boolean)
-
-        val trigs = mutableListOf<Trig>()
-        for (k in spells.keys) {
-            var idx = low.indexOf(k)
-            while (idx >= 0) {
-                trigs.add(Trig(idx, idx + k.length, true))
-                idx = low.indexOf(k, idx + k.length)
-            }
-        }
-        for (v in buyVerbs) {
-            var idx = low.indexOf(v)
-            while (idx >= 0) {
-                val isWordStart = idx == 0 || !low[idx - 1].isLetter()
-                val isWordEnd = idx + v.length >= low.length || !low[idx + v.length].isLetter()
-                if (isWordStart && isWordEnd) trigs.add(Trig(idx, idx + v.length, false))
-                idx = low.indexOf(v, idx + v.length)
-            }
-        }
-        if (trigs.isEmpty()) return listOf(s)
-
-        trigs.sortBy { it.start }
-        val picked = mutableListOf<Trig>()
-        var lastEnd = -1
-        for (t in trigs) {
-            if (t.start >= lastEnd) { picked.add(t); lastEnd = t.end }
-        }
-        if (picked.isEmpty()) return listOf(s)
-
-        val pieces = mutableListOf<String>()
-        var prev = 0
-        for (t in picked) {
-            if (t.start > prev) pieces.add(s.substring(prev, t.start).trim())
-            pieces.add(s.substring(t.start, t.end).trim() + " " + s.substring(t.end).trim().let { tail ->
-                // хвост закрятия — до следующего якоря
-                val nextAnchor = picked.firstOrNull { it.start > t.start }?.start ?: s.length
-                if (nextAnchor > t.end) {
-                    s.substring(t.end, nextAnchor).trim()
-                } else ""
-            })
-            prev = (picked.firstOrNull { it.start > t.start }?.start ?: s.length)
-        }
-        // собираем чисто: пересобираем заново без вложенных тримов
-        val clean = mutableListOf<String>()
-        var pos = 0
-        for (t in picked) {
-            val before = s.substring(pos, t.start).trim()
-            if (before.isNotEmpty()) clean.add(before)
-            val nextAnchor = (picked.firstOrNull { it.start > t.start }?.start ?: s.length)
-            clean.add(s.substring(t.start, nextAnchor).trim())
-            pos = nextAnchor
-        }
-        val tail = s.substring(pos).trim()
-        if (tail.isNotEmpty()) clean.add(tail)
-
-        // Слияние: кусок без якорей перед заклятием — часть заклятия.
-        val merged = clean.toMutableList()
-        var i = 1
-        while (i < merged.size) {
-            val prevPiece = merged[i - 1].lowercase(Locale("ru"))
-            val curPiece = merged[i].lowercase(Locale("ru"))
-            val curIsSpell = spells.keys.any { curPiece.contains(it) }
-            val prevHasAnchor = spells.keys.any { prevPiece.contains(it) } || buyVerbs.any { prevPiece.contains(it) }
-            if (curIsSpell && !prevHasAnchor) {
-                merged[i] = (merged[i - 1] + " " + merged[i]).trim()
-                merged[i - 1] = ""
-            }
-            i++
-        }
-        return merged.filter { it.isNotBlank() }.ifEmpty { listOf(s) }
-    }
-
-    // Первая буква — заглавная. uppercaseChar() работает и с кириллицей.
     fun capFirst(s: String): String =
         s.replaceFirstChar { if (it.isLetter()) it.uppercaseChar() else it }
 
@@ -179,6 +101,88 @@ object Parser {
         val spell = findSpell(body)
         val clean = capFirst(body.trim().trimEnd('.', ','))
         return if (spell != null) "$spell ($clean)" else clean
+    }
+
+    // Нарезка фрагмента по якорям: заклятия и глаголы покупок.
+    // Правила:
+    //  - слова ПЕРЕД заклятием (до трёх, без глагола покупки) прицепляются к заклятию;
+    //  - текст ПОСЛЕ заклятия — отдельный кусок, никогда не приклеивается к нему;
+    //  - у покупки хвост принадлежит ей, но режется по первому бытовому глаголу.
+    fun splitSmart(s: String): List<String> {
+        val low = s.lowercase(Locale("ru"))
+        data class Anc(val start: Int, val end: Int, val buy: Boolean)
+
+        val ancs = mutableListOf<Anc>()
+        for (k in spells.keys) {
+            var idx = low.indexOf(k)
+            while (idx >= 0) {
+                ancs.add(Anc(idx, idx + k.length, false))
+                idx = low.indexOf(k, idx + k.length)
+            }
+        }
+        for (v in buyVerbs) {
+            var idx = low.indexOf(v)
+            while (idx >= 0) {
+                val ws = idx == 0 || !low[idx - 1].isLetter()
+                val we = idx + v.length >= low.length || !low[idx + v.length].isLetter()
+                if (ws && we) ancs.add(Anc(idx, idx + v.length, true))
+                idx = low.indexOf(v, idx + v.length)
+            }
+        }
+        if (ancs.isEmpty()) return listOf(s)
+
+        ancs.sortBy { it.start }
+        val picked = mutableListOf<Anc>()
+        var lastEnd = -1
+        for (a in ancs) if (a.start >= lastEnd) { picked.add(a); lastEnd = a.end }
+        if (picked.isEmpty()) return listOf(s)
+
+        val out = mutableListOf<String>()
+        var pos = 0
+        for (i in picked.indices) {
+            val a = picked[i]
+            val before = s.substring(pos, a.start).trim()
+            if (a.buy) {
+                if (before.isNotEmpty()) out.add(before)
+                val nextStart = picked.getOrNull(i + 1)?.start ?: s.length
+                val piece = s.substring(a.start, nextStart).trim()
+                // хвост покупки режем по первому бытовому глаголу: он начинает новое дело
+                val pieceLow = piece.lowercase(Locale("ru"))
+                var cut = -1
+                for (v in taskVerbs) {
+                    if (v == "купить" || v == "заказать") continue
+                    val idx = pieceLow.indexOf(v)
+                    if (idx > 0) {
+                        val okStart = idx == 0 || !pieceLow[idx - 1].isLetter()
+                        val okEnd = idx + v.length >= pieceLow.length || !pieceLow[idx + v.length].isLetter()
+                        if (okStart && okEnd && (cut < 0 || idx < cut)) cut = idx
+                    }
+                }
+                if (cut > 0) {
+                    out.add(piece.substring(0, cut).trim())
+                    val rest = piece.substring(cut).trim()
+                    if (rest.isNotEmpty()) out.add(rest)
+                } else {
+                    out.add(piece)
+                }
+                pos = nextStart
+            } else {
+                // заклятие: приклеиваем до трёх слов перед ним, если там нет глагола покупки
+                val words = before.split(Regex("\\s+")).filter { it.isNotBlank() }
+                val hasBuy = words.any { w -> buyVerbs.any { w.lowercase(Locale("ru")) == it } }
+                val merged = if (!hasBuy && words.isNotEmpty())
+                    words.takeLast(minOf(3, words.size)) else emptyList()
+                val keep = words.size - merged.size
+                if (keep > 0) out.add(words.take(keep).joinToString(" "))
+                val piece = (if (merged.isNotEmpty()) merged.joinToString(" ") + " " else "") +
+                        s.substring(a.start, a.end)
+                out.add(piece)
+                pos = a.end
+            }
+        }
+        val rest = s.substring(pos).trim()
+        if (rest.isNotEmpty()) out.add(rest)
+        return out.filter { it.isNotBlank() }.ifEmpty { listOf(s) }
     }
 
     // Дата из числа и месяца: прошедшая дата автоматически переносится на следующий год.
@@ -288,7 +292,8 @@ object Parser {
 
             val lowBody = f.lowercase(Locale("ru"))
             val spell = findSpell(f)
-            val isPurchase = buyVerbs.any { lowBody.startsWith(it) } || Regex("^в список", RegexOption.IGNORE_CASE).containsMatchIn(lowBody)
+            val isPurchase = buyVerbs.any { lowBody.startsWith(it) } ||
+                    Regex("^в список", RegexOption.IGNORE_CASE).containsMatchIn(lowBody)
             val isMemory = Regex("^(я нашл|я увидел|я заметил|я вспомн|запомни|снился|снилось|как красиво)", RegexOption.IGNORE_CASE).containsMatchIn(lowBody)
             val isTask = hasDate || spell != null || taskVerbs.any { lowBody.startsWith(it) }
 
