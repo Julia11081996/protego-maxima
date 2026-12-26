@@ -223,6 +223,23 @@ object DementorBreaker {
 
     // Возвращает (текст, причина ошибки: пустая строка = всё хорошо).
     private fun askYandex(modelUri: String, apiKey: String, prompt: String): Pair<String, String> {
+        val (answer, err) = tryYandex(modelUri, apiKey, prompt)
+        if (answer.isNotBlank()) return answer to ""
+        // Яндекс сообщает: «ключ принадлежит другому каталогу» — и называет его.
+        // Выцепляем этот каталог из текста ошибки и повторяем запрос сами.
+        if (err.contains("service account folder ID")) {
+            val fixed = Regex("service account folder ID '([a-zA-Z0-9]+)'").find(err)?.groupValues?.get(1) ?: ""
+            if (fixed.isNotEmpty() && !modelUri.startsWith("gpt://$fixed/")) {
+                val newUri = "gpt://$fixed/" + modelUri.substringAfter("gpt://").substringAfter('/')
+                val (answer2, err2) = tryYandex(newUri, apiKey, prompt)
+                if (answer2.isNotBlank()) return answer2 to ""
+                return "" to (if (err2.isNotBlank()) err2 else err)
+            }
+        }
+        return answer to err
+    }
+
+    private fun tryYandex(modelUri: String, apiKey: String, prompt: String): Pair<String, String> {
         var respText = ""
         return try {
             val body = JSONObject().apply {
@@ -243,7 +260,7 @@ object DementorBreaker {
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             respText = stream?.bufferedReader()?.readText() ?: ""
             if (code !in 200..299) {
-                "" to "HTTP $code · ${respText.take(140)}"
+                "" to "HTTP $code · ${respText.take(600)}"
             } else {
                 val text = JSONObject(respText).getJSONObject("result")
                     .getJSONArray("alternatives").getJSONObject(0)
