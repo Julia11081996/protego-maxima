@@ -76,7 +76,7 @@ import kotlin.random.Random
 // без сети — запасные «чернила памяти». Показывает причину офлайна.
 object PatronusSpell {
 
-    // Ключ в приложении хранится как ApiKey; формат folderId|ApiKey тоже поддержим.
+    // Ключ хранится как folderId|ApiKey; голый ApiKey без folderId Яндексом не принимается.
     private fun parseKey(raw: String): Pair<String, String> {
         val t = raw.trim()
         if (t.contains("|")) {
@@ -118,11 +118,13 @@ object PatronusSpell {
 
     // Заклинание: (ответ, писал ли нейросеть, причина если нет).
     suspend fun cast(ctx: Context, input: String): Triple<String, Boolean, String> {
-        val raw = Store.yandexKey(ctx).trim()
+        // Ключ берём там же, где его сохранили Настройки, — и подстраховываемся вторым местом.
+        val raw = Store.yandexKey(ctx).ifBlank { AiCloud.loadKey(ctx) }.trim()
         if (raw.isBlank()) return Triple(offlineReply(input), false, "ключ не найден в настройках")
         val (folder, apiKey) = parseKey(raw)
         if (apiKey.isBlank()) return Triple(offlineReply(input), false, "ключ пустой")
-        val modelUri = if (folder.isNotEmpty()) "gpt://$folder/yandexgpt-lite/latest" else "yandexgpt"
+        if (folder.isEmpty()) return Triple(offlineReply(input), false, "в ключе нет folderId — нужен формат folderId|ApiKey")
+        val modelUri = "gpt://$folder/yandexgpt-lite/latest"
         val prompt = "Ты — Патронус человека с СДВГ: его собственная тёплая сила. " +
                 "Он написал о себе жестокую мысль. Перепиши её правдиво и тепло: " +
                 "сначала признай, как это тяжело и сколько сил это требует, потом напомни правду о нём — " +
