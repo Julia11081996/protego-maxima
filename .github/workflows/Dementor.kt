@@ -75,6 +75,9 @@ import java.util.Locale
 // кнопками на полях, в самом низу экрана, и не отвлекает от одного шага.
 object DementorBreaker {
 
+    // Последняя причина, по которой работал офлайн (для подписи под дневником).
+    var lastReason: String = ""
+
     // Офлайн-шаблоны микрошагов по ключевым словам.
     val templates: List<Pair<List<String>, List<String>>> = listOf(
         listOf("душ", "ванная", "ванну", "помыться") to listOf(
@@ -153,7 +156,7 @@ object DementorBreaker {
         return fallback
     }
 
-    // Ключ в приложении живёт просто как ApiKey; формат folderId|ApiKey тоже поддержим.
+    // Ключ в приложении хранится как ApiKey; формат folderId|ApiKey тоже поддержим.
     private fun parseKey(raw: String): Pair<String, String> {
         val t = raw.trim()
         if (t.contains("|")) {
@@ -174,9 +177,15 @@ object DementorBreaker {
                     "начинай с чего-то почти невозможного по масштабу («сесть», «взять», «открыть»). " +
                     "Без ободрения, без вопросов, без вступлений. " +
                     "Ответ — строго JSON-массив строк без пояснений, вида [\"шаг 1\",\"шаг 2\"]. Мысль: " + input
-            val answer = withContext(Dispatchers.IO) { askYandex(modelUri, apiKey, prompt) }
+            val (answer, err) = withContext(Dispatchers.IO) { askYandex(modelUri, apiKey, prompt) }
             val parsed = parseSteps(answer)
-            if (parsed.isNotEmpty()) return@coroutineScope parsed
+            if (parsed.isNotEmpty()) {
+                lastReason = ""
+                return@coroutineScope parsed
+            }
+            lastReason = if (err.isNotBlank()) err else "нейросеть ответила пустотой"
+        } else {
+            lastReason = "ключ не найден в настройках"
         }
         offlineSteps(input)
     }
@@ -190,14 +199,19 @@ object DementorBreaker {
                     "на 3-4 ещё более мелких подшага — каждый настолько мал, что почти невозможно НЕ сделать его. " +
                     "Тот же стиль: повелительное наклонение, до восьми слов, начинать с «посмотреть», «коснуться», «приблизить руку». " +
                     "Ответ — строго JSON-массив строк без пояснений, вида [\"шаг 1\",\"шаг 2\"]. Шаг: " + step
-            val answer = withContext(Dispatchers.IO) { askYandex(modelUri, apiKey, prompt) }
+            val (answer, err) = withContext(Dispatchers.IO) { askYandex(modelUri, apiKey, prompt) }
             val parsed = parseSteps(answer)
             if (parsed.isNotEmpty()) return@coroutineScope parsed
+            lastReason = if (err.isNotBlank()) err else "нейросеть ответила пустотой"
+        } else {
+            lastReason = "ключ не найден в настройках"
         }
         crushFallback
     }
 
-    private fun askYandex(modelUri: String, apiKey: String, prompt: String): String {
+    // Возвращает (текст, причина ошибки: пустая строка = всё хорошо).
+    private fun askYandex(modelUri: String, apiKey: String, prompt: String): Pair<String, String> {
+        var respText = ""
         return try {
             val body = JSONObject().apply {
                 put("modelUri", modelUri)
@@ -215,12 +229,17 @@ object DementorBreaker {
             conn.outputStream.use { it.write(body.toString().toByteArray()) }
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            val respText = stream?.bufferedReader()?.readText() ?: ""
-            if (code !in 200..299) return ""
-            JSONObject(respText).getJSONObject("result").getJSONArray("alternatives")
-                .getJSONObject(0).getJSONObject("message").getString("text")
+            respText = stream?.bufferedReader()?.readText() ?: ""
+            if (code !in 200..299) {
+                "" to "HTTP $code · ${respText.take(140)}"
+            } else {
+                val text = JSONObject(respText).getJSONObject("result")
+                    .getJSONArray("alternatives").getJSONObject(0)
+                    .getJSONObject("message").getString("text")
+                text to ""
+            }
         } catch (e: Exception) {
-            ""
+            "" to ("сеть: " + (e.message ?: "недоступна"))
         }
     }
 
@@ -266,7 +285,8 @@ fun DementorOverlay(onClose: () -> Unit, onWin: () -> Unit) {
     var typed by remember { mutableIntStateOf(0) }
     var phase by remember { mutableIntStateOf(0) } // 0 вход, 1 бой, 2 победа, 3 отступление
     var busy by remember { mutableStateOf(false) }
-    var aiUsed by remember { mutableStateOf(false) } // кто писал строки: нейросеть или шаблон
+    var aiUsed by remember { mutableStateOf(false) }
+    var reason by remember { mutableStateOf("") }
 
     BackHandler { onClose() }
 
@@ -371,7 +391,7 @@ fun DementorOverlay(onClose: () -> Unit, onWin: () -> Unit) {
                         OutlinedTextField(
                             value = thought, onValueChange = { thought = it },
                             modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Например: не могу сесть за курсовую", color = C.Muted) },
+                            label = { Text("Что сейчас парализует?", color = C.Muted) },
                             minLines = 2,
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedTextColor = C.Paper, unfocusedTextColor = C.Paper,
@@ -385,6 +405,7 @@ fun DementorOverlay(onClose: () -> Unit, onWin: () -> Unit) {
                                     scope.launch(Dispatchers.IO) {
                                         val s = DementorBreaker.breakdown(ctx, thought.trim())
                                         val isAi = s != DementorBreaker.offlineSteps(thought.trim())
+                                        val why = DementorBreaker.lastReason
                                         withContext(Dispatchers.Main) {
                                             steps = s
                                             current = 0
@@ -394,6 +415,7 @@ fun DementorOverlay(onClose: () -> Unit, onWin: () -> Unit) {
                                             editing = false
                                             adding = false
                                             aiUsed = isAi
+                                            reason = why
                                             phase = 1
                                             busy = false
                                         }
@@ -590,15 +612,18 @@ fun DementorOverlay(onClose: () -> Unit, onWin: () -> Unit) {
                                 }
                             }
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                             Text(
-                                if (aiUsed) "чернила нейросети" else "чернила офлайн-шаблона",
+                                if (aiUsed) "чернила нейросети"
+                                else if (reason.isNotBlank()) "чернила офлайн-шаблона · $reason"
+                                else "чернила офлайн-шаблона",
                                 color = if (aiUsed) C.Emerald else C.Muted,
-                                fontSize = 11.sp, fontFamily = TitleFont, fontStyle = FontStyle.Italic
+                                fontSize = 11.sp, fontFamily = TitleFont, fontStyle = FontStyle.Italic,
+                                lineHeight = 16.sp
                             )
                             Text(
-                                "Сделано: ${doneSet.size} из ${steps.size}",
-                                color = C.Silver, fontSize = 11.sp, fontFamily = TitleFont
+                                "Сделано шагов: ${doneSet.size} из ${steps.size}. Дементор отступает.",
+                                color = C.Silver, fontSize = 12.sp, fontFamily = TitleFont
                             )
                         }
                     }
