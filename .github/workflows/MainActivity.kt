@@ -52,8 +52,8 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -69,6 +69,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -81,33 +82,44 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
-import kotlin.math.roundToInt
 import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+// ---------- Палитра «Ночной замок» ----------
 object C {
     val Gold = Color(0xFFD4A94E)
-    val GoldLight = Color(0xFFFFE9B0)
-    val GoldDark = Color(0xFF8A6D2B)
-    val Parchment = Color(0xFFF7ECD7)
-    val Ink = Color(0xFF3B2B1A)
-    val DeepBlue = Color(0xFF101B2B)
-    val NightGreen = Color(0xFF14221B)
+    val GoldLight = Color(0xFFF3E3B3)
+    val GoldDark = Color(0xFFC9A75C)
+    val Glass = Color(0xF716233A.toInt())
+    val Paper = Color(0xFFEDE6D6)
+    val DeepBlue = Color(0xFF0B1526)
+    val Silver = Color(0xFFB9C2D0)
     val Emerald = Color(0xFF2E6B4F)
-    val Bordeaux = Color(0xFF7A1F2B)
+    val Bordeaux = Color(0xFF6E1B26)
     val Amber = Color(0xFFD9A441)
     val Crimson = Color(0xFFC0392B)
-    val Muted = Color(0xFF8C96A8)
+    val Muted = Color(0xFF9AA7BC)
+    // имена оставлены, чтобы не ломать другие файлы — значения теперь ночные
+    val Parchment get() = Glass
+    val Ink get() = Paper
+    val NightGreen get() = DeepBlue
 }
+
+// Антиквенный шрифт. Сборка подставит вместо заглушки Cormorant с кириллицей.
+val TitleFont: FontFamily = /*PM_FONT*/ FontFamily.Serif
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -118,7 +130,7 @@ class MainActivity : ComponentActivity() {
         ) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         }
-        val startTab = intent.getIntExtra("tab", 0)
+        val startTab = intent.getIntExtra("tab", 0).coerceIn(0, 3)
         setContent { Root(startTab) }
     }
 }
@@ -164,15 +176,20 @@ fun Root(startTab: Int) {
     var tab by rememberSaveable { mutableStateOf(startTab) }
     var showSnitch by rememberSaveable { mutableStateOf(false) }
     var showRoom by rememberSaveable { mutableStateOf(false) }
-    Box(Modifier.fillMaxSize().background(C.NightGreen)) {
+    var showSettings by rememberSaveable { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize().background(C.DeepBlue)) {
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (tab) {
-                    0 -> TodayScreen(onSnitch = { showSnitch = true }, onRoom = { showRoom = true }, goTo = { tab = it })
+                    0 -> TodayScreen(
+                        onSnitch = { showSnitch = true },
+                        onRoom = { showRoom = true },
+                        onSettings = { showSettings = true },
+                        goTo = { tab = it }
+                    )
                     1 -> TasksScreen()
                     2 -> PensieveScreen()
-                    3 -> PurchasesScreen()
-                    else -> LibraryScreen()
+                    else -> HogsmeadeScreen()
                 }
             }
             BottomNav(tab) { tab = it }
@@ -180,17 +197,17 @@ fun Root(startTab: Int) {
     }
     if (showSnitch) SnitchOverlay(onClose = { showSnitch = false })
     if (showRoom) RoomOverlay(onClose = { showRoom = false })
+    if (showSettings) SettingsOverlay(onClose = { showSettings = false })
 }
 
 @Composable
 fun BottomNav(tab: Int, onChange: (Int) -> Unit) {
     val items = listOf(
-        "Сегодня" to "🕯", "Задачи" to "📜", "Омут" to "🌊",
-        "Покупки" to "🧺", "Библиотека" to "📚"
+        "Сегодня" to "🕯", "Задачи" to "📜", "Омут" to "🌊", "Хогсмид" to "🧺"
     )
-    Surface(color = C.DeepBlue) {
+    Surface(color = Color(0xFF0A1220)) {
         Row(
-            Modifier.fillMaxWidth().navigationBarsPadding().heightIn(min = 68.dp),
+            Modifier.fillMaxWidth().navigationBarsPadding().heightIn(min = 66.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -200,10 +217,13 @@ fun BottomNav(tab: Int, onChange: (Int) -> Unit) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
                         .clickable { onChange(i) }
-                        .padding(horizontal = 8.dp, vertical = 8.dp)
+                        .padding(horizontal = 10.dp, vertical = 8.dp)
                 ) {
-                    Text(it.second, fontSize = 20.sp, color = if (sel) C.Gold else C.Muted)
-                    Text(it.first, fontSize = 11.sp, color = if (sel) C.Gold else C.Muted)
+                    Text(it.second, fontSize = 19.sp, color = if (sel) C.Gold else C.Muted)
+                    Text(
+                        it.first, fontSize = 11.sp, fontFamily = TitleFont,
+                        color = if (sel) C.GoldLight else C.Muted
+                    )
                 }
             }
         }
@@ -217,18 +237,18 @@ fun ParchCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.()
     Box(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(C.Parchment)
-            .border(1.dp, C.Gold.copy(alpha = 0.55f), RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(18.dp))
+            .background(C.Glass)
+            .border(1.dp, C.Gold.copy(alpha = 0.35f), RoundedCornerShape(18.dp))
     ) {
-        Column(Modifier.padding(16.dp), content = content)
+        Column(Modifier.padding(14.dp), content = content)
     }
 }
 
 @Composable
 fun GoldHeading(text: String, subtitle: String? = null) {
-    Text(text, color = C.Gold, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-    if (subtitle != null) Text(subtitle, color = C.Muted, fontSize = 13.sp)
+    Text(text, color = C.Gold, fontSize = 24.sp, fontFamily = TitleFont, fontWeight = FontWeight.SemiBold)
+    if (subtitle != null) Text(subtitle, color = C.Muted, fontSize = 12.sp, fontFamily = TitleFont)
     Spacer(Modifier.height(8.dp))
 }
 
@@ -262,7 +282,7 @@ fun Wallpaper(ctx: Context) {
         Box(
             Modifier.fillMaxSize().background(
                 Brush.verticalGradient(
-                    listOf(Color(0xB30E1520), Color(0x550E1520), Color(0xE60E1520))
+                    listOf(Color(0xB30B1526), Color(0x660B1526), Color(0xF20B1526))
                 )
             )
         )
@@ -272,26 +292,26 @@ fun Wallpaper(ctx: Context) {
 }
 
 @Composable
-fun MagicCheck(done: Boolean, onClick: () -> Unit) {
+fun MagicCheck(done: Boolean, onClick: () -> Unit, sizeDp: Int = 22) {
     val pulse = remember { Animatable(1f) }
     LaunchedEffect(done) {
         if (done) {
-            pulse.snapTo(1.25f)
+            pulse.snapTo(1.3f)
             pulse.animateTo(1f, tween(350, easing = FastOutSlowInEasing))
         }
     }
     Box(
         Modifier
-            .size(44.dp)
+            .size(sizeDp.dp)
             .scale(pulse.value)
             .clip(CircleShape)
-            .background(if (done) C.Gold.copy(alpha = 0.25f) else Color.Transparent)
-            .border(2.dp, C.Gold, CircleShape)
+            .background(if (done) C.Gold.copy(alpha = 0.22f) else Color.Transparent)
+            .border(1.5.dp, C.Gold.copy(alpha = if (done) 0.9f else 0.6f), CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         if (done) {
-            Canvas(Modifier.size(20.dp)) {
+            Canvas(Modifier.size((sizeDp * 0.55).dp)) {
                 val w = size.width; val h = size.height
                 drawLine(C.GoldLight, Offset(w * 0.15f, h * 0.55f), Offset(w * 0.42f, h * 0.85f), strokeWidth = w * 0.14f, cap = StrokeCap.Round)
                 drawLine(C.GoldLight, Offset(w * 0.42f, h * 0.85f), Offset(w * 0.88f, h * 0.18f), strokeWidth = w * 0.14f, cap = StrokeCap.Round)
@@ -300,45 +320,141 @@ fun MagicCheck(done: Boolean, onClick: () -> Unit) {
     }
 }
 
+// Заголовок задачи: заклятие крупно, реальное дело — тонко в скобках.
 @Composable
-fun Chalice(energy: Int) {
+fun TaskTitle(full: String, size: Int = 15) {
+    val m = Regex("^(.*?)\\s*\\((.*)\\)\\s*$").find(full)
+    if (m != null) {
+        Column {
+            Text(m.groupValues[1], color = C.Paper, fontSize = size.sp, fontFamily = TitleFont)
+            Text(
+                "(${m.groupValues[2]})",
+                color = C.Silver, fontSize = (size - 4).sp,
+                fontFamily = TitleFont, fontStyle = FontStyle.Italic, lineHeight = (size - 3).sp
+            )
+        }
+    } else {
+        Text(full, color = C.Paper, fontSize = size.sp, fontFamily = TitleFont)
+    }
+}
+
+@Composable
+fun Chip(text: String, sel: Boolean, tint: Color = C.Gold, onClick: () -> Unit) {
+    Text(
+        text,
+        fontSize = 12.sp, fontFamily = TitleFont,
+        color = if (sel) C.DeepBlue else C.GoldLight,
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(if (sel) tint else Color.Transparent)
+            .border(1.dp, tint.copy(alpha = 0.7f), RoundedCornerShape(50))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+    )
+}
+
+// ---------- Чаша сил ----------
+
+// Компактная Чаша: настоящий золотой кубок, зелье живое, три чипа. Не простыня.
+@Composable
+fun ChaliceCompact(energy: Int, onSet: (Int) -> Unit) {
     val liquidTarget = when (energy) {
         0 -> Color(0xFF2E8B57)
         1 -> Color(0xFFD9A441)
         else -> Color(0xFFC0392B)
     }
     val liquid by animateColorAsState(liquidTarget, tween(900), label = "liquid")
-    val glow = rememberInfiniteTransition(label = "g").animateFloat(
-        0.25f, 0.7f, infiniteRepeatable(tween(1400), RepeatMode.Reverse), label = "g"
+    val glow = rememberInfiniteTransition(label = "gl").animateFloat(
+        0.35f, 0.8f, infiniteRepeatable(tween(1400), RepeatMode.Reverse), label = "gl"
     ).value
-    Canvas(Modifier.fillMaxWidth().height(150.dp)) {
+    val ctx = LocalContext.current
+
+    ParchCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val goldId = ctx.resources.getIdentifier("goblet_gold", "drawable", ctx.packageName)
+            val greenId = ctx.resources.getIdentifier("goblet_green", "drawable", ctx.packageName)
+            val redId = ctx.resources.getIdentifier("goblet_red", "drawable", ctx.packageName)
+            if (goldId != 0 && greenId != 0 && redId != 0) {
+                val id = when (energy) { 0 -> greenId; 1 -> goldId; else -> redId }
+                Box(
+                    Modifier
+                        .size(64.dp)
+                        .clip(CircleShape)
+                        .border(1.dp, C.Gold.copy(alpha = 0.6f), CircleShape)
+                ) {
+                    Image(
+                        painterResource(id), contentDescription = "Чаша сил",
+                        modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop
+                    )
+                    Canvas(Modifier.fillMaxSize()) {
+                        drawCircle(
+                            liquid.copy(alpha = 0.22f * glow),
+                            radius = size.minDimension / 2.4f,
+                            center = Offset(size.width * 0.5f, size.height * 0.45f)
+                        )
+                    }
+                }
+            } else {
+                MiniChalice(liquid, glow)
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Чаша сил", color = C.Gold, fontSize = 16.sp, fontFamily = TitleFont)
+                Text(
+                    when (energy) {
+                        0 -> "Зелье полное — обычный день"
+                        1 -> "Зелье на половину — щадящий режим"
+                        else -> "Зелье почти пусто — только необходимое"
+                    },
+                    color = C.Silver, fontSize = 12.sp, fontFamily = TitleFont
+                )
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("Полная", "Щадяще", "Минимум").forEachIndexed { i, label ->
+                        Chip(label, energy == i, tint = when (i) { 0 -> C.Emerald; 1 -> C.Amber; else -> C.Crimson }) { onSet(i) }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(3.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(Color(0x22222222))
+        ) {
+            val fill by animateFloatAsState(if (energy == 0) 1f else if (energy == 1) 0.5f else 0.18f, tween(900), label = "fill")
+            Box(
+                Modifier
+                    .fillMaxWidth(fill)
+                    .height(3.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(Brush.horizontalGradient(listOf(liquid.copy(alpha = 0.5f), liquid)))
+            )
+        }
+    }
+}
+
+@Composable
+fun MiniChalice(liquid: Color, glow: Float) {
+    Canvas(Modifier.size(56.dp)) {
         val w = size.width; val h = size.height
         val cx = w / 2
-        val bowlTop = h * 0.06f
-        val bowlW = w * 0.40f
-        val bowlH = h * 0.58f
-        drawCircle(liquid.copy(alpha = 0.16f * glow), radius = bowlW * 0.9f, center = Offset(cx, bowlTop + bowlH / 2))
-        drawOval(
-            liquid.copy(alpha = 0.9f),
-            topLeft = Offset(cx - bowlW / 2 + 6.dp.toPx(), bowlTop + 8.dp.toPx()),
-            size = Size(bowlW - 12.dp.toPx(), bowlH - 16.dp.toPx())
-        )
-        drawOval(
-            C.Gold, topLeft = Offset(cx - bowlW / 2, bowlTop),
-            size = Size(bowlW, bowlH), style = Stroke(width = 3.dp.toPx())
-        )
-        drawLine(C.Gold, Offset(cx, bowlTop + bowlH - 2.dp.toPx()), Offset(cx, h * 0.86f), strokeWidth = 4.dp.toPx(), cap = StrokeCap.Round)
-        drawOval(
-            C.Gold, topLeft = Offset(cx - w * 0.13f, h * 0.85f),
-            size = Size(w * 0.26f, h * 0.12f), style = Stroke(width = 3.dp.toPx())
-        )
+        val bowlW = w * 0.62f
+        val bowlH = h * 0.42f
+        drawCircle(liquid.copy(alpha = 0.18f * glow), radius = bowlW * 0.8f, center = Offset(cx, h * 0.3f))
+        drawOval(liquid, topLeft = Offset(cx - bowlW / 2 + 3.dp.toPx(), h * 0.14f), size = Size(bowlW - 6.dp.toPx(), bowlH - 6.dp.toPx()))
+        drawOval(C.Gold, topLeft = Offset(cx - bowlW / 2, h * 0.12f), size = Size(bowlW, bowlH), style = Stroke(width = 2.dp.toPx()))
+        drawLine(C.Gold, Offset(cx, h * 0.52f), Offset(cx, h * 0.8f), strokeWidth = 2.5f, cap = StrokeCap.Round)
+        drawOval(C.Gold, topLeft = Offset(cx - w * 0.2f, h * 0.8f), size = Size(w * 0.4f, h * 0.12f), style = Stroke(width = 2.dp.toPx()))
     }
 }
 
 // ---------- TODAY ----------
 
 @Composable
-fun TodayScreen(onSnitch: () -> Unit, onRoom: () -> Unit, goTo: (Int) -> Unit) {
+fun TodayScreen(onSnitch: () -> Unit, onRoom: () -> Unit, onSettings: () -> Unit, goTo: (Int) -> Unit) {
     val ctx = LocalContext.current
     LaunchedEffect(Unit) { Store.carryOver(ctx) }
     var tasks by remember { mutableStateOf(Store.tasks(ctx)) }
@@ -352,29 +468,38 @@ fun TodayScreen(onSnitch: () -> Unit, onRoom: () -> Unit, goTo: (Int) -> Unit) {
         hour < 18 -> "Добрый день"
         else -> "Добрый вечер"
     }
-    val dateStr = SimpleDateFormat("d MMMM yyyy, EEEE", Locale("ru")).format(cal.time)
+    val dateStr = SimpleDateFormat("d MMMM yyyy", Locale("ru")).format(cal.time)
+    val dowStr = SimpleDateFormat("EEEE", Locale("ru")).format(cal.time)
 
     Box(Modifier.fillMaxSize()) {
         Wallpaper(ctx)
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text("PROTEGO MAXIMA", color = C.Gold, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-            Text("Хроники волшебного дня", color = C.GoldLight, fontSize = 14.sp)
-            Text("$greeting!\n$dateStr", color = Color(0xFFE8E4D8), fontSize = 15.sp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("$greeting!", color = C.GoldLight, fontSize = 14.sp, fontFamily = TitleFont)
+                    Text(
+                        dateStr, color = C.Silver, fontSize = 19.sp,
+                        fontFamily = TitleFont, fontWeight = FontWeight.Light, letterSpacing = 1.2.sp
+                    )
+                    Text(dowStr, color = C.Gold, fontSize = 13.sp, fontFamily = TitleFont, letterSpacing = 2.sp)
+                }
+                Text("⚙", color = C.Muted, fontSize = 20.sp, modifier = Modifier.clickable { onSettings() }.padding(8.dp))
+            }
 
             ParchCard {
-                Text("Дела дня", color = C.Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text("Дела дня", color = C.Gold, fontSize = 16.sp, fontFamily = TitleFont)
                 Spacer(Modifier.height(8.dp))
                 val today = Store.today()
                 val todayTasks = tasks.filter { it.date == today && !it.done }
                 if (todayTasks.isEmpty()) {
-                    Text("На сегодня дел нет — значит, можно просто дышать.", color = C.Ink.copy(alpha = 0.7f), fontSize = 14.sp)
+                    Text("На сегодня дел нет — значит, можно просто дышать.", color = C.Silver, fontSize = 14.sp, fontFamily = TitleFont)
                 } else {
                     todayTasks.forEach { t ->
                         Row(
-                            Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                            Modifier.fillMaxWidth().padding(vertical = 5.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             MagicCheck(done = false, onClick = {
@@ -391,59 +516,52 @@ fun TodayScreen(onSnitch: () -> Unit, onRoom: () -> Unit, goTo: (Int) -> Unit) {
                             })
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
-                                Text(t.text, color = C.Ink, fontSize = 15.sp)
-                                if (t.time.isNotEmpty()) Text(t.time, color = C.GoldDark, fontSize = 12.sp)
+                                TaskTitle(t.text, 15)
+                                if (t.time.isNotEmpty()) Text(t.time, color = C.GoldDark, fontSize = 12.sp, fontFamily = TitleFont)
                             }
-                            if (t.important) Text("★", color = C.Amber, fontSize = 18.sp)
+                            if (t.important) Text("★", color = C.Amber, fontSize = 14.sp)
                         }
                     }
                 }
-                TextButton(onClick = { goTo(1) }) { Text("Все задачи и календарь →", color = C.GoldDark) }
+                TextButton(onClick = { goTo(1) }) {
+                    Text("Все задачи и календарь →", color = C.GoldDark, fontSize = 13.sp, fontFamily = TitleFont)
+                }
             }
 
-            ParchCard {
-                Text("Чаша сил", color = C.Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(4.dp))
-                Chalice(energy)
-                val labels = listOf("Сил достаточно", "Щадящий режим", "Только необходимое")
-                val colors = listOf(C.Emerald, C.Amber, C.Crimson)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    for (i in 0..2) {
-                        val sel = energy == i
-                        Button(
-                            onClick = { energy = i; Store.setEnergy(ctx, i) },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (sel) colors[i] else colors[i].copy(alpha = 0.35f)
-                            )
-                        ) { Text(labels[i], fontSize = 11.sp) }
-                    }
-                }
-                Text(
-                    when (energy) {
-                        0 -> "Заливайте полную чашу: обычный день, обычные дела."
-                        1 -> "Чаша наполовину пуста: выберите пару простых дел и не корите себя."
-                        else -> "Чаша почти пуста: только самое необходимое. Отдых — тоже дело."
-                    },
-                    color = C.Ink.copy(alpha = 0.75f), fontSize = 12.sp
-                )
-            }
+            ChaliceCompact(energy) { energy = it; Store.setEnergy(ctx, it) }
+
+            MimbulaCard(ctx)
 
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(onClick = { goTo(2) }, Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = C.DeepBlue)) {
-                    Text("🌊 Омут памяти", color = C.GoldLight, fontSize = 13.sp)
-                }
-                Button(onClick = onSnitch, Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = C.Gold)) {
-                    Text("⚡ Снитч", color = C.Ink, fontSize = 13.sp)
-                }
-                Button(onClick = onRoom, Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = C.Bordeaux)) {
-                    Text("🚪 Выручай-комната", color = C.GoldLight, fontSize = 12.sp)
-                }
+                SmallGate("🌊 Омут памяти", Modifier.weight(1f)) { goTo(2) }
+                SmallGate("⚡ Снитч", Modifier.weight(1f), gold = true) { onSnitch() }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SmallGate("🐉 Дыхание дракона", Modifier.weight(1f), tint = C.Bordeaux) { onRoom() }
             }
 
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
         }
     }
     if (showReward) RewardDialog(onClose = { showReward = false })
+}
+
+@Composable
+fun SmallGate(text: String, modifier: Modifier = Modifier, gold: Boolean = false, tint: Color = C.Glass, onClick: () -> Unit) {
+    Box(
+        modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (gold) C.Gold else tint)
+            .border(1.dp, C.Gold.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 12.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text, fontSize = 13.sp, fontFamily = TitleFont,
+            color = if (gold) C.DeepBlue else C.GoldLight
+        )
+    }
 }
 
 // ---------- REWARD DIALOG ----------
@@ -461,28 +579,29 @@ fun RewardDialog(onClose: () -> Unit) {
         }
     }
     AlertDialog(
+        containerColor = C.Glass,
         onDismissRequest = onClose,
-        confirmButton = { TextButton(onClick = onClose) { Text("Спасибо, магия!", color = C.GoldDark) } },
-        title = { Text("Магическая награда", color = C.Ink, fontWeight = FontWeight.Bold) },
+        confirmButton = { TextButton(onClick = onClose) { Text("Спасибо, магия!", color = C.Gold, fontFamily = TitleFont) } },
+        title = { Text("Магическая награда", color = C.Gold, fontWeight = FontWeight.SemiBold, fontFamily = TitleFont) },
         text = {
-            Surface(color = C.Parchment.copy(alpha = 0.4f), shape = RoundedCornerShape(12.dp)) {
+            Surface(color = C.Glass.copy(alpha = 0.6f), shape = RoundedCornerShape(12.dp)) {
                 Column(Modifier.padding(12.dp)) {
                     when (kind) {
                         0 -> {
                             val q = remember { Rewards.randomQuote() }
-                            Text("«${q.en}»", color = C.Ink, fontSize = 15.sp, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
+                            Text("«${q.en}»", color = C.Paper, fontSize = 15.sp, fontFamily = TitleFont, fontStyle = FontStyle.Italic)
                             Spacer(Modifier.height(8.dp))
-                            Text("«${q.ru}»", color = C.Ink.copy(alpha = 0.85f), fontSize = 14.sp)
-                            Text("— ${q.by}", color = C.GoldDark, fontSize = 12.sp)
+                            Text("«${q.ru}»", color = C.Paper.copy(alpha = 0.85f), fontSize = 14.sp, fontFamily = TitleFont)
+                            Text("— ${q.by}", color = C.GoldDark, fontSize = 12.sp, fontFamily = TitleFont)
                         }
                         1, 3 -> {
-                            Text("Новый патронус: ${pat?.name ?: "..."}", color = C.Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                            Text("Новый патронус: ${pat?.name ?: "..."}", color = C.GoldLight, fontSize = 16.sp, fontFamily = TitleFont)
                             Spacer(Modifier.height(6.dp))
-                            Text(pat?.fact ?: "", color = C.Ink.copy(alpha = 0.85f), fontSize = 14.sp)
+                            Text(pat?.fact ?: "", color = C.Paper.copy(alpha = 0.85f), fontSize = 14.sp, fontFamily = TitleFont)
                         }
                         else -> {
-                            Text("Весточка:", color = C.GoldDark, fontSize = 12.sp)
-                            Text(Rewards.randomWhisper(), color = C.Ink, fontSize = 15.sp)
+                            Text("Весточка:", color = C.GoldDark, fontSize = 12.sp, fontFamily = TitleFont)
+                            Text(Rewards.randomWhisper(), color = C.Paper, fontSize = 15.sp, fontFamily = TitleFont)
                         }
                     }
                 }
@@ -503,6 +622,7 @@ fun TasksScreen() {
     var newText by remember { mutableStateOf("") }
     var newDate by remember { mutableStateOf("") }
     var newTime by remember { mutableStateOf("") }
+    var newImportant by remember { mutableStateOf(false) }
     var repDaily by remember { mutableStateOf(false) }
     var repDays by remember { mutableStateOf(setOf<Int>()) }
     var showReward by remember { mutableStateOf(false) }
@@ -510,41 +630,52 @@ fun TasksScreen() {
     fun save(list: List<Task>) { Store.saveTasks(ctx, list); tasks = list }
 
     Column(
-        Modifier.fillMaxSize().background(C.NightGreen).verticalScroll(rememberScrollState())
+        Modifier.fillMaxSize().background(C.DeepBlue).verticalScroll(rememberScrollState())
             .statusBarsPadding().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Задачи", color = C.Gold, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            TextButton(onClick = { calMode = !calMode }) { Text(if (calMode) "Список" else "Календарь", color = C.GoldLight) }
+            Text("Задачи", color = C.Gold, fontSize = 24.sp, fontFamily = TitleFont, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            TextButton(onClick = { calMode = !calMode }) { Text(if (calMode) "Список" else "Календарь", color = C.GoldLight, fontFamily = TitleFont) }
         }
 
         ParchCard {
-            Text("Новое дело", color = C.Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text("Новое дело", color = C.Gold, fontSize = 16.sp, fontFamily = TitleFont)
             Spacer(Modifier.height(6.dp))
             OutlinedTextField(
                 value = newText, onValueChange = { newText = it },
-                label = { Text("Что сделать?") },
-                modifier = Modifier.fillMaxWidth(), singleLine = true
+                label = { Text("Что сделать?", color = C.Muted) },
+                modifier = Modifier.fillMaxWidth(), singleLine = true,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = C.Paper, unfocusedTextColor = C.Paper,
+                    focusedBorderColor = C.Gold, unfocusedBorderColor = C.Gold.copy(alpha = 0.4f)
+                )
             )
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedTextField(
                     value = newDate, onValueChange = { newDate = it },
-                    label = { Text("Дата ГГГГ-ММ-ДД") }, modifier = Modifier.weight(1f), singleLine = true
+                    label = { Text("ГГГГ-ММ-ДД", color = C.Muted) }, modifier = Modifier.weight(1f), singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = C.Paper, unfocusedTextColor = C.Paper,
+                        focusedBorderColor = C.Gold, unfocusedBorderColor = C.Gold.copy(alpha = 0.4f)
+                    )
                 )
                 OutlinedTextField(
                     value = newTime, onValueChange = { newTime = it },
-                    label = { Text("ЧЧ:ММ") }, modifier = Modifier.weight(1f), singleLine = true
+                    label = { Text("ЧЧ:ММ", color = C.Muted) }, modifier = Modifier.weight(1f), singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = C.Paper, unfocusedTextColor = C.Paper,
+                        focusedBorderColor = C.Gold, unfocusedBorderColor = C.Gold.copy(alpha = 0.4f)
+                    )
                 )
             }
             Spacer(Modifier.height(6.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Важно", color = C.Ink, fontSize = 13.sp)
-                Switch(checked = false, onCheckedChange = {})
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Chip(if (newImportant) "★ Важно" else "☆ Важно", newImportant, tint = C.Amber) { newImportant = !newImportant }
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = { repDaily = !repDaily; if (repDaily) repDays = setOf() }) {
-                    Text(if (repDaily) "🔁 Каждый день" else "Повтор", color = C.GoldDark)
+                    Text(if (repDaily) "🔁 Каждый день" else "Повтор", color = C.GoldDark, fontFamily = TitleFont)
                 }
             }
             if (!repDaily) {
@@ -554,11 +685,12 @@ fun TasksScreen() {
                         val sel = repDays.contains(day)
                         Text(
                             d,
-                            fontSize = 12.sp,
-                            color = if (sel) Color.White else C.Ink,
+                            fontSize = 12.sp, fontFamily = TitleFont,
+                            color = if (sel) C.DeepBlue else C.GoldLight,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(if (sel) C.Emerald else C.Gold.copy(alpha = 0.2f))
+                                .background(if (sel) C.Gold else Color.Transparent)
+                                .border(1.dp, C.Gold.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
                                 .clickable {
                                     repDays = if (sel) repDays - day else repDays + day
                                 }
@@ -579,31 +711,34 @@ fun TasksScreen() {
                             else -> ""
                         }
                         val list = Store.tasks(ctx).toMutableList()
-                        list.add(Task(Store.nextId(), newText.trim(), date, time, false, false, rep))
+                        list.add(Task(Store.nextId(), newText.trim(), date, time, false, newImportant, rep))
                         save(list)
-                        newText = ""; newDate = ""; newTime = ""; repDaily = false; repDays = setOf()
+                        newText = ""; newDate = ""; newTime = ""; newImportant = false; repDaily = false; repDays = setOf()
                     }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = C.Emerald)
-            ) { Text("Добавить в ежедневник", color = Color.White) }
+            ) { Text("Добавить", color = Color.White, fontFamily = TitleFont) }
         }
 
         if (calMode) {
             ParchCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { monthOffset -= 1 }) { Text("←", color = C.GoldDark) }
+                    TextButton(onClick = { monthOffset -= 1 }) { Text("←", color = C.Gold) }
                     val mc = Calendar.getInstance(); mc.add(Calendar.MONTH, monthOffset)
-                    Text(SimpleDateFormat("LLLL yyyy", Locale("ru")).format(mc.time), color = C.Ink, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { monthOffset += 1 }) { Text("→", color = C.GoldDark) }
+                    Text(SimpleDateFormat("LLLL yyyy", Locale("ru")).format(mc.time), color = C.Paper, fontSize = 15.sp, fontFamily = TitleFont, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { monthOffset += 1 }) { Text("→", color = C.Gold) }
                 }
                 MonthView(tasks, monthOffset, selectedDay) { selectedDay = it }
                 selectedDay?.let { day ->
                     Spacer(Modifier.height(8.dp))
-                    Text("Дела на $day", color = C.Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Text("Дела на $day", color = C.Gold, fontSize = 15.sp, fontFamily = TitleFont)
                     val dayTasks = tasks.filter { it.date == day && !it.done }
-                    if (dayTasks.isEmpty()) Text("Пусто и спокойно.", color = C.Ink.copy(alpha = 0.6f), fontSize = 13.sp)
+                    if (dayTasks.isEmpty()) Text("Пусто и спокойно.", color = C.Silver, fontSize = 13.sp, fontFamily = TitleFont)
                     dayTasks.forEach { t ->
-                        Text("• ${t.text}" + if (t.time.isNotEmpty()) " (${t.time})" else "", color = C.Ink, fontSize = 14.sp)
+                        Row(Modifier.padding(vertical = 2.dp)) {
+                            Text("•  ", color = C.GoldDark, fontSize = 14.sp)
+                            TaskTitle(t.text, 14)
+                        }
                     }
                 }
             }
@@ -613,27 +748,28 @@ fun TasksScreen() {
         val overdue = tasks.filter { it.date < today && !it.done && it.repeat.isEmpty() }
         if (overdue.isNotEmpty()) {
             ParchCard {
-                Text("Отстало от графика", color = C.Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                Text("Бывает у каждого волшебника. Можно перенести на сегодня — одним нажатием.", color = C.Ink.copy(alpha = 0.7f), fontSize = 12.sp)
+                Text("Отстало от графика", color = C.Gold, fontSize = 16.sp, fontFamily = TitleFont)
+                Text("Бывает у каждого волшебника. Можно перенести на сегодня — одним нажатием.", color = C.Silver, fontSize = 12.sp, fontFamily = TitleFont)
                 overdue.forEach { t ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("• ${t.text}", color = C.Ink, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                        TaskTitle(t.text, 14)
+                        Spacer(Modifier.weight(1f))
                         TextButton(onClick = {
                             val list = Store.tasks(ctx).toMutableList()
                             val i = list.indexOfFirst { it.id == t.id }
                             if (i >= 0) { list[i] = t.copy(date = today); save(list) }
-                        }) { Text("→ сегодня", color = C.GoldDark) }
+                        }) { Text("→ сегодня", color = C.GoldDark, fontFamily = TitleFont) }
                     }
                 }
             }
         }
 
         ParchCard {
-            Text("Сегодня", color = C.Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text("Сегодня", color = C.Gold, fontSize = 16.sp, fontFamily = TitleFont)
             val tt = tasks.filter { it.date == today && !it.done }
-            if (tt.isEmpty()) Text("Чистый пергамент.", color = C.Ink.copy(alpha = 0.6f), fontSize = 13.sp)
+            if (tt.isEmpty()) Text("Чистый пергамент.", color = C.Silver, fontSize = 13.sp, fontFamily = TitleFont)
             tt.forEach { t ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                     MagicCheck(done = false, onClick = {
                         val list = Store.tasks(ctx).toMutableList()
                         val i = list.indexOfFirst { it.id == t.id }
@@ -647,16 +783,17 @@ fun TasksScreen() {
                     })
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(t.text, color = C.Ink, fontSize = 14.sp)
+                        TaskTitle(t.text, 15)
                         if (t.time.isNotEmpty() || t.repeat.isNotEmpty()) {
                             Text(
                                 (if (t.time.isNotEmpty()) t.time + "  " else "") +
                                         (if (t.repeat == "daily") "🔁 каждый день" else if (t.repeat.startsWith("week:")) "🔁 по дням недели" else ""),
-                                color = C.GoldDark, fontSize = 11.sp
+                                color = C.Silver, fontSize = 11.sp, fontFamily = TitleFont
                             )
                         }
                     }
-                    Text("✕", color = C.GoldDark, fontSize = 16.sp, modifier = Modifier
+                    if (t.important) Text("★", color = C.Amber, fontSize = 14.sp)
+                    Text("✕", color = C.GoldDark, fontSize = 15.sp, modifier = Modifier
                         .clickable { save(Store.tasks(ctx).filter { it.id != t.id }) }
                         .padding(6.dp))
                 }
@@ -666,14 +803,14 @@ fun TasksScreen() {
         val future = tasks.filter { it.date > today && !it.done }.sortedBy { it.date }
         if (future.isNotEmpty()) {
             ParchCard {
-                Text("Будущее", color = C.Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text("Будущее", color = C.Gold, fontSize = 16.sp, fontFamily = TitleFont)
                 future.forEach { t ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("• ${t.text}", color = C.Ink, fontSize = 14.sp)
-                            Text(t.date + if (t.time.isNotEmpty()) " ${t.time}" else "", color = C.GoldDark, fontSize = 11.sp)
+                            TaskTitle(t.text, 14)
+                            Text(t.date + if (t.time.isNotEmpty()) " ${t.time}" else "", color = C.Silver, fontSize = 11.sp, fontFamily = TitleFont)
                         }
-                        Text("✕", color = C.GoldDark, fontSize = 16.sp, modifier = Modifier
+                        Text("✕", color = C.GoldDark, fontSize = 15.sp, modifier = Modifier
                             .clickable { save(Store.tasks(ctx).filter { it.id != t.id }) }
                             .padding(6.dp))
                     }
@@ -684,14 +821,14 @@ fun TasksScreen() {
         val done = tasks.filter { it.done }.sortedByDescending { it.date }
         if (done.isNotEmpty()) {
             ParchCard {
-                Text("Завершённые", color = C.Ink.copy(alpha = 0.7f), fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text("Завершённые", color = C.Muted, fontSize = 15.sp, fontFamily = TitleFont)
                 done.take(15).forEach { t ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                         MagicCheck(done = true, onClick = {
                             save(Store.tasks(ctx).map { if (it.id == t.id) it.copy(done = false) else it })
                         })
                         Spacer(Modifier.width(10.dp))
-                        Text(t.text, color = C.Ink.copy(alpha = 0.55f), fontSize = 13.sp)
+                        TaskTitle(t.text, 13)
                     }
                 }
             }
@@ -717,7 +854,7 @@ fun MonthView(tasks: List<Task>, monthOffset: Int, selectedDay: String?, onPick:
     Column {
         Row(Modifier.fillMaxWidth()) {
             listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс").forEach {
-                Text(it, fontSize = 11.sp, color = C.Muted, modifier = Modifier.weight(1f))
+                Text(it, fontSize = 11.sp, color = C.Muted, fontFamily = TitleFont, modifier = Modifier.weight(1f))
             }
         }
         for (r in 0 until rows) {
@@ -732,10 +869,11 @@ fun MonthView(tasks: List<Task>, monthOffset: Int, selectedDay: String?, onPick:
                             Text(
                                 "$dayNum",
                                 fontSize = 13.sp,
-                                color = if (sel) C.Gold else if (has) C.GoldLight else Color(0xFFC8CDD6),
+                                fontFamily = TitleFont,
+                                color = if (sel) C.Gold else if (has) C.GoldLight else Color(0xFF7C8AA0),
                                 modifier = Modifier
                                     .clip(CircleShape)
-                                    .background(if (has) C.Emerald.copy(alpha = 0.35f) else Color.Transparent)
+                                    .background(if (has) C.Gold.copy(alpha = 0.18f) else Color.Transparent)
                                     .border(1.dp, if (sel) C.Gold else Color.Transparent, CircleShape)
                                     .clickable { onPick(if (sel) null else dateStr) }
                                     .padding(6.dp)
@@ -770,18 +908,10 @@ fun PensieveScreen() {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text("Омут памяти", color = C.Gold, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-            Text(
-                "Выгрузите всё, что держите в голове: обычными словами. Омут разберёт сам.",
-                color = Color(0xFFBFD9FF), fontSize = 13.sp
-            )
+            Text("Омут памяти", color = C.Gold, fontSize = 26.sp, fontFamily = TitleFont, fontWeight = FontWeight.SemiBold)
             val pid = ctx.resources.getIdentifier("pensive_art", "drawable", ctx.packageName)
             if (pid != 0) {
-                Image(
-                    painterResource(pid), contentDescription = null,
-                    modifier = Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(20.dp)),
-                    contentScale = ContentScale.Crop
-                )
+                PensiveImage(pid)
             } else {
                 ShimmerBowl()
             }
@@ -792,23 +922,22 @@ fun PensieveScreen() {
                         .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
                     try { voice.launch(i) } catch (e: Exception) {}
                 },
-                modifier = Modifier.size(84.dp),
+                modifier = Modifier.size(76.dp),
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(containerColor = C.Gold)
-            ) { Text("🎙", fontSize = 30.sp, color = C.Ink) }
-            Text("Надиктовать", color = C.GoldLight, fontSize = 12.sp)
+            ) { Text("🎙", fontSize = 26.sp, color = C.DeepBlue) }
+            Text("Надиктовать", color = C.Silver, fontSize = 12.sp, fontFamily = TitleFont, letterSpacing = 1.sp)
 
             OutlinedTextField(
                 value = input, onValueChange = { input = it },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("…или напишите вручную") },
-                placeholder = { Text("Например: завтра купить молоко, в пятницу записаться к врачу, сегодня нашла красивый камень") },
+                label = { Text("Мысль…", color = C.Muted) },
                 minLines = 3,
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White,
+                    focusedTextColor = C.Paper,
+                    unfocusedTextColor = C.Paper,
                     focusedBorderColor = C.Gold,
-                    unfocusedBorderColor = C.Muted
+                    unfocusedBorderColor = C.Gold.copy(alpha = 0.4f)
                 )
             )
             Button(
@@ -827,57 +956,89 @@ fun PensieveScreen() {
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = C.Emerald),
                 enabled = !busy
-            ) { Text("Опустить в чашу", color = Color.White) }
+            ) { Text("Отпустить в чашу", color = Color.White, fontFamily = TitleFont) }
             if (busy) CircularProgressIndicator(color = C.Gold)
+
+            val memories = Store.memories(ctx)
+            if (memories.isNotEmpty()) {
+                Spacer(Modifier.height(4.dp))
+                Text("Мысли без дел", color = C.GoldDark, fontSize = 14.sp, fontFamily = TitleFont)
+                memories.reversed().take(10).forEach { m ->
+                    Text("✦  $m", color = C.Silver, fontSize = 13.sp, fontFamily = TitleFont, modifier = Modifier.padding(vertical = 2.dp))
+                }
+            }
             Spacer(Modifier.height(10.dp))
         }
         report?.let { rp ->
             Box(
-                Modifier.fillMaxSize().background(Color(0xD9080F18)),
+                Modifier.fillMaxSize().background(Color(0xD90B1526)),
                 contentAlignment = Alignment.Center
             ) {
-                Surface(color = C.Parchment, shape = RoundedCornerShape(20.dp)) {
+                Surface(color = C.Glass, shape = RoundedCornerShape(20.dp), border = androidx.compose.foundation.BorderStroke(1.dp, C.Gold.copy(alpha = 0.4f))) {
                     Column(
                         Modifier.padding(16.dp).heightIn(max = 560.dp).verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text("Отчёт Омута", color = C.Ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        Text("Отчёт Омута", color = C.Gold, fontSize = 18.sp, fontFamily = TitleFont, fontWeight = FontWeight.SemiBold)
                         if (rp.tasks.isNotEmpty()) {
-                            Text("Задачи: ${rp.tasks.size}", color = C.Emerald, fontWeight = FontWeight.Bold)
-                            rp.tasks.forEach { Text("• ${it.first} → ${it.second}", color = C.Ink, fontSize = 13.sp) }
+                            Text("Задачи: ${rp.tasks.size}", color = C.Emerald, fontWeight = FontWeight.Bold, fontFamily = TitleFont)
+                            rp.tasks.forEach { Row { Text("• ", color = C.GoldDark); TaskTitle(it.first, 13) } }
                         }
                         if (rp.purchases.isNotEmpty()) {
-                            Text("Покупки: ${rp.purchases.size}", color = C.Emerald, fontWeight = FontWeight.Bold)
-                            rp.purchases.forEach { Text("• $it", color = C.Ink, fontSize = 13.sp) }
+                            Text("Хогсмид: ${rp.purchases.size}", color = C.Emerald, fontWeight = FontWeight.Bold, fontFamily = TitleFont)
+                            rp.purchases.forEach { Text("• $it", color = C.Paper, fontSize = 13.sp, fontFamily = TitleFont) }
                         }
                         if (rp.notes.isNotEmpty()) {
-                            Text("Заметки: ${rp.notes.size}", color = C.Ink, fontWeight = FontWeight.Bold)
-                            rp.notes.forEach { Text("• $it", color = C.Ink, fontSize = 13.sp) }
+                            Text("Заметки: ${rp.notes.size}", color = C.Paper, fontWeight = FontWeight.Bold, fontFamily = TitleFont)
+                            rp.notes.forEach { Text("• $it", color = C.Paper, fontSize = 13.sp, fontFamily = TitleFont) }
                         }
                         if (rp.memories.isNotEmpty()) {
-                            Text("Воспоминания: ${rp.memories.size}", color = C.Bordeaux, fontWeight = FontWeight.Bold)
-                            rp.memories.forEach { Text("• $it", color = C.Ink, fontSize = 13.sp) }
-                        }
-                        if (rp.dates.isNotEmpty()) {
-                            Text("Даты: ${rp.dates.joinToString(", ")}", color = C.Ink, fontSize = 13.sp)
+                            Text("Воспоминания: ${rp.memories.size}", color = C.Bordeaux, fontWeight = FontWeight.Bold, fontFamily = TitleFont)
+                            rp.memories.forEach { Text("• $it", color = C.Paper, fontSize = 13.sp, fontFamily = TitleFont) }
                         }
                         if (rp.unknown.isNotEmpty()) {
-                            Text("Нераспознанное:", color = C.Crimson, fontWeight = FontWeight.Bold)
-                            rp.unknown.forEach { Text("• $it", color = C.Ink, fontSize = 13.sp) }
+                            Text("Нераспознанное:", color = C.Crimson, fontWeight = FontWeight.Bold, fontFamily = TitleFont)
+                            rp.unknown.forEach { Text("• $it", color = C.Paper, fontSize = 13.sp, fontFamily = TitleFont) }
                         }
                         if (rp.tasks.isEmpty() && rp.purchases.isEmpty() && rp.notes.isEmpty() && rp.memories.isEmpty() && rp.unknown.isEmpty()) {
-                            Text("Омут молчит. Попробуйте переформулировать.", color = C.Ink, fontSize = 14.sp)
+                            Text("Омут молчит. Попробуйте переформулировать.", color = C.Paper, fontSize = 14.sp, fontFamily = TitleFont)
                         }
                         Spacer(Modifier.height(8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(
                                 onClick = { applyReport(ctx, rp); report = null },
                                 colors = ButtonDefaults.buttonColors(containerColor = C.Emerald)
-                            ) { Text("Сохранить всё", color = Color.White) }
-                            OutlinedButton(onClick = { report = null }) { Text("Отмена", color = C.Ink) }
+                            ) { Text("Сохранить всё", color = Color.White, fontFamily = TitleFont) }
+                            OutlinedButton(onClick = { report = null }) { Text("Отмена", color = C.GoldLight, fontFamily = TitleFont) }
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+// Картинка Омута с живой водой: тихая рябь и блики поверх фотографии.
+@Composable
+fun PensiveImage(resId: Int) {
+    Box(Modifier.fillMaxWidth().height(230.dp).clip(RoundedCornerShape(20.dp))) {
+        Image(
+            painterResource(resId), contentDescription = null,
+            modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop
+        )
+        val t = rememberInfiniteTransition(label = "water")
+        val a by t.animateFloat(0.05f, 0.28f, infiniteRepeatable(tween(2400), RepeatMode.Reverse), label = "a")
+        val drift by t.animateFloat(-18f, 18f, infiniteRepeatable(tween(5200, easing = LinearEasing), RepeatMode.Reverse), label = "drift")
+        Canvas(Modifier.fillMaxSize()) {
+            val w = size.width; val h = size.height
+            repeat(3) { i ->
+                val yy = h * (0.52f + i * 0.13f)
+                drawLine(
+                    Color(0xFFBFE3FF).copy(alpha = a - i * 0.04f),
+                    Offset(w * 0.2f + drift * (i + 1) * 0.3f, yy),
+                    Offset(w * 0.8f - drift * (i + 1) * 0.3f, yy + 2f),
+                    strokeWidth = 2f, cap = StrokeCap.Round
+                )
             }
         }
     }
@@ -897,24 +1058,28 @@ fun ShimmerBowl() {
     }
 }
 
-// ---------- PURCHASES ----------
+// ---------- HOGSMEADE ----------
 
 @Composable
-fun PurchasesScreen() {
+fun HogsmeadeScreen() {
     val ctx = LocalContext.current
     var list by remember { mutableStateOf(Store.purchases(ctx)) }
     var newText by remember { mutableStateOf("") }
     fun save(l: List<Pair<Long, Pair<String, Boolean>>>) { Store.savePurchases(ctx, l); list = Store.purchases(ctx) }
     Column(
-        Modifier.fillMaxSize().background(C.NightGreen).verticalScroll(rememberScrollState())
+        Modifier.fillMaxSize().background(C.DeepBlue).verticalScroll(rememberScrollState())
             .statusBarsPadding().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        GoldHeading("Покупки", "Одна сумка на всё: из Омута памяти попадает сюда само")
+        Text("Хогсмид", color = C.Gold, fontSize = 26.sp, fontFamily = TitleFont, fontWeight = FontWeight.SemiBold)
         ParchCard {
             OutlinedTextField(
                 value = newText, onValueChange = { newText = it },
-                label = { Text("Что купить?") }, modifier = Modifier.fillMaxWidth(), singleLine = true
+                label = { Text("Заказать у поставщиков…", color = C.Muted) }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = C.Paper, unfocusedTextColor = C.Paper,
+                    focusedBorderColor = C.Gold, unfocusedBorderColor = C.Gold.copy(alpha = 0.4f)
+                )
             )
             Spacer(Modifier.height(6.dp))
             Button(
@@ -927,10 +1092,10 @@ fun PurchasesScreen() {
                     }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = C.Emerald)
-            ) { Text("Добавить", color = Color.White) }
+            ) { Text("Отправить сову", color = Color.White, fontFamily = TitleFont) }
         }
         ParchCard {
-            if (list.isEmpty()) Text("Список пуст — магия снабжения отдыхает.", color = C.Ink.copy(alpha = 0.6f), fontSize = 14.sp)
+            if (list.isEmpty()) Text("Заказов нет — совы отдыхают.", color = C.Silver, fontSize = 14.sp, fontFamily = TitleFont)
             list.forEach { item ->
                 val (id, t) = item
                 Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -940,11 +1105,11 @@ fun PurchasesScreen() {
                     Spacer(Modifier.width(10.dp))
                     Text(
                         t.first,
-                        color = if (t.second) C.Ink.copy(alpha = 0.5f) else C.Ink,
-                        fontSize = 15.sp,
+                        color = if (t.second) C.Muted else C.Paper,
+                        fontSize = 15.sp, fontFamily = TitleFont,
                         modifier = Modifier.weight(1f)
                     )
-                    Text("✕", color = C.GoldDark, fontSize = 16.sp, modifier = Modifier
+                    Text("✕", color = C.GoldDark, fontSize = 15.sp, modifier = Modifier
                         .clickable { save(list.filter { it.first != id }) }
                         .padding(6.dp))
                 }
@@ -954,291 +1119,67 @@ fun PurchasesScreen() {
     }
 }
 
-// ---------- LIBRARY ----------
-
-@Composable
-fun LibraryScreen() {
-    val ctx = LocalContext.current
-    var section by rememberSaveable { mutableIntStateOf(0) }
-    val sections = listOf("Воспоминания", "Патронусы", "Достижения", "Ритуалы", "Настройки")
-    Column(Modifier.fillMaxSize().background(C.NightGreen)) {
-        Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).statusBarsPadding().padding(16.dp)
-        ) {
-            GoldHeading("Библиотека", "Память, коллекции и настройки волшебства")
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScrollCompat()) {
-                sections.forEachIndexed { i, s ->
-                    val sel = section == i
-                    Text(
-                        s, fontSize = 12.sp,
-                        color = if (sel) Color.White else C.GoldLight,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (sel) C.Emerald else C.DeepBlue)
-                            .clickable { section = i }
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
-                    )
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-            when (section) {
-                0 -> MemoriesSection()
-                1 -> PatronusSection()
-                2 -> AchievementSection(ctx)
-                3 -> RitualSection(ctx)
-                else -> SettingsSection(ctx)
-            }
-            Spacer(Modifier.height(10.dp))
-        }
-    }
-}
-
-@Composable
-private fun Modifier.horizontalScrollCompat(): Modifier = this
-
-@Composable
-fun MemoriesSection() {
-    val ctx = LocalContext.current
-    var list by remember { mutableStateOf(Store.memories(ctx)) }
-    var query by remember { mutableStateOf("") }
-    var newText by remember { mutableStateOf("") }
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        ParchCard {
-            OutlinedTextField(
-                value = query, onValueChange = { query = it },
-                label = { Text("Поиск по воспоминаниям") },
-                modifier = Modifier.fillMaxWidth(), singleLine = true
-            )
-            Spacer(Modifier.height(6.dp))
-            OutlinedTextField(
-                value = newText, onValueChange = { newText = it },
-                label = { Text("Новое воспоминание, мысль, находка…") },
-                modifier = Modifier.fillMaxWidth(), minLines = 2
-            )
-            Spacer(Modifier.height(6.dp))
-            Button(
-                onClick = {
-                    if (newText.isNotBlank()) {
-                        val l = Store.memories(ctx).toMutableList()
-                        l.add(SimpleDateFormat("d MMM yyyy: ", Locale("ru")).format(Calendar.getInstance().time) + newText.trim())
-                        Store.saveMemories(ctx, l)
-                        list = Store.memories(ctx)
-                        newText = ""
-                    }
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = C.Bordeaux)
-            ) { Text("Вписать в книгу", color = Color.White) }
-        }
-        ParchCard {
-            val shown = if (query.isBlank()) list else list.filter { it.contains(query, ignoreCase = true) }
-            if (shown.isEmpty()) Text("Страницы пусты. Знаменательный день уже ждёт вас.", color = C.Ink.copy(alpha = 0.6f), fontSize = 14.sp)
-            shown.reversed().forEach { m ->
-                Text("✦  $m", color = C.Ink, fontSize = 14.sp, modifier = Modifier.padding(vertical = 4.dp))
-            }
-        }
-    }
-}
-
-@Composable
-fun PatronusSection() {
-    val collected = patronusSet(LocalContext.current)
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        ParchCard {
-            Text("Коллекция патронусов", color = C.Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-            Text("Появляются как награда за выполненные дела.", color = C.Ink.copy(alpha = 0.7f), fontSize = 12.sp)
-            Spacer(Modifier.height(8.dp))
-            if (collected.isEmpty()) {
-                Text("Пока ни одного. Всё впереди — выполняйте дела, и свет появится.", color = C.Ink.copy(alpha = 0.6f), fontSize = 13.sp)
-            } else {
-                Rewards.patronuses.filter { collected.contains(it.name) }.forEach { p ->
-                    Text("✨ ${p.name}", color = C.GoldDark, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                    Text(p.fact, color = C.Ink.copy(alpha = 0.85f), fontSize = 13.sp, modifier = Modifier.padding(bottom = 6.dp))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun AchievementSection(ctx: Context) {
-    ParchCard {
-        Text("Достижения", color = C.Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(8.dp))
-        Rewards.achievements.forEach { a ->
-            val have = when (a.id) {
-                "streak3", "streak7" -> Store.streak(ctx)
-                else -> Store.counter(ctx, when (a.id) {
-                    "first", "ten", "fifty" -> "done"
-                    "pensieve10" -> "pensieve"
-                    "snitch5" -> "snitch_done"
-                    "patronus1", "patronus5" -> "patronus_get"
-                    else -> "room"
-                })
-            }
-            val got = have >= a.need
-            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(if (got) "🏆" else "☆", fontSize = 18.sp)
-                Spacer(Modifier.width(8.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(a.title, color = if (got) C.GoldDark else C.Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    Text(a.desc, color = C.Ink.copy(alpha = 0.7f), fontSize = 12.sp)
-                }
-                Text("$have/${a.need}", color = C.Ink.copy(alpha = 0.6f), fontSize = 12.sp)
-            }
-        }
-    }
-}
-
-@Composable
-fun RitualSection(ctx: Context) {
-    var list by remember { mutableStateOf(Store.rituals(ctx)) }
-    var enabled by remember { mutableStateOf(Store.ritualEnabled(ctx)) }
-    var text by remember { mutableStateOf("") }
-    var time by remember { mutableStateOf("") }
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        ParchCard {
-            Text("Ритуалы и напоминания", color = C.Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-            Text("Мягкие напоминания без давления: вода, капа, привычки. Одно уведомление в день по самому раннему времени.", color = C.Ink.copy(alpha = 0.7f), fontSize = 12.sp)
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Включить напоминания", color = C.Ink, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                Switch(checked = enabled, onCheckedChange = {
-                    enabled = it
-                    Store.setRitualEnabled(ctx, it)
-                    Rituals.scheduleDaily(ctx)
-                })
-            }
-            Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedTextField(
-                    value = text, onValueChange = { text = it },
-                    label = { Text("Ритуал") }, modifier = Modifier.weight(2f), singleLine = true
-                )
-                OutlinedTextField(
-                    value = time, onValueChange = { time = it },
-                    label = { Text("ЧЧ:ММ") }, modifier = Modifier.weight(1f), singleLine = true
-                )
-            }
-            Spacer(Modifier.height(6.dp))
-            Button(
-                onClick = {
-                    if (text.isNotBlank()) {
-                        val t = if (time.matches(Regex("\\d{1,2}:\\d{2}"))) time else "20:00"
-                        val l = Store.rituals(ctx).toMutableList()
-                        l.add(text.trim() + "|" + t)
-                        Store.saveRituals(ctx, l)
-                        list = Store.rituals(ctx)
-                        text = ""; time = ""
-                        Rituals.scheduleDaily(ctx)
-                    }
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = C.Emerald)
-            ) { Text("Добавить ритуал", color = Color.White) }
-            Spacer(Modifier.height(6.dp))
-            list.forEach { r ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("• ${r.split("|").getOrNull(0) ?: r}  (${r.split("|").getOrNull(1) ?: ""})", color = C.Ink, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                    Text("✕", color = C.GoldDark, fontSize = 16.sp, modifier = Modifier
-                        .clickable {
-                            val l = Store.rituals(ctx).toMutableList()
-                            l.remove(r)
-                            Store.saveRituals(ctx, l)
-                            list = Store.rituals(ctx)
-                            Rituals.scheduleDaily(ctx)
-                        }
-                        .padding(6.dp))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun SettingsSection(ctx: Context) {
-    var key by remember { mutableStateOf(Store.yandexKey(ctx)) }
-    val bgNames = listOf("Авто (по сезону)", "Осень", "Зима", "Весна", "Лето")
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        ParchCard {
-            Text("Сезонные обои", color = C.Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                bgNames.forEachIndexed { i, n ->
-                    val sel = Store.bgOverride(ctx) == i
-                    Text(
-                        n, fontSize = 11.sp,
-                        color = if (sel) Color.White else C.Ink,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (sel) C.Emerald else C.Gold.copy(alpha = 0.25f))
-                            .clickable { Store.setBgOverride(ctx, i) }
-                            .padding(horizontal = 8.dp, vertical = 6.dp)
-                    )
-                }
-            }
-        }
-        ParchCard {
-            Text("Яндекс ИИ (необязательно)", color = C.Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-            Text(
-                "Формат: folderId|ApiKey — без пробелов. Без ключа Омут работает полностью офлайн.",
-                color = C.Ink.copy(alpha = 0.7f), fontSize = 12.sp
-            )
-            Spacer(Modifier.height(6.dp))
-            OutlinedTextField(
-                value = key, onValueChange = { key = it },
-                label = { Text("folderId|ApiKey") }, modifier = Modifier.fillMaxWidth(), singleLine = true
-            )
-            Spacer(Modifier.height(6.dp))
-            Button(
-                onClick = { Store.setYandexKey(ctx, key.trim()) },
-                colors = ButtonDefaults.buttonColors(containerColor = C.Emerald)
-            ) { Text("Сохранить ключ", color = Color.White) }
-        }
-        ParchCard {
-            Text("Серия дней", color = C.Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-            Text("Вы выполняли хотя бы одно дело ${Store.streak(ctx)} дней подряд. Это не обязанность, а просто приятная заметка на полях.", color = C.Ink.copy(alpha = 0.75f), fontSize = 13.sp)
-        }
-    }
-}
-
 // ---------- SNITCH OVERLAY ----------
 
+// Настоящий снитч: ваша картинка с порхающим покачиванием, как у колибри.
+// Если картинки в репозитории нет — рисуется снитч с машущими крыльями.
 @Composable
 fun FlyingSnitch(flying: Boolean, calm: Boolean, folded: Boolean) {
+    val ctx = LocalContext.current
+    val artId = ctx.resources.getIdentifier("snitch_art", "drawable", ctx.packageName)
     val t = rememberInfiniteTransition(label = "snitch")
-    val amp = if (flying) 32f else 5f
-    val flap by t.animateFloat(-amp, amp, infiniteRepeatable(tween(if (flying) 160 else 900, easing = LinearEasing), RepeatMode.Reverse), label = "flap")
-    val bob by t.animateFloat(if (flying) -7f else -2f, if (flying) 7f else 2f, infiniteRepeatable(tween(if (flying) 750 else 1900), RepeatMode.Reverse), label = "bob")
+    val amp = if (flying) 34f else 6f
+    val flap by t.animateFloat(-amp, amp, infiniteRepeatable(tween(if (flying) 90 else 900, easing = LinearEasing), RepeatMode.Reverse), label = "flap")
+    val bob by t.animateFloat(if (flying) -9f else -2f, if (flying) 9f else 2f, infiniteRepeatable(tween(if (flying) 320 else 1900), RepeatMode.Reverse), label = "bob")
     val shine by t.animateFloat(0.35f, 1f, infiniteRepeatable(tween(1200), RepeatMode.Reverse), label = "shine")
-    Canvas(Modifier.size(240.dp)) {
-        val w = size.width; val h = size.height
-        val cx = w / 2; val cy = h / 2 + bob
-        val r = w * 0.17f
-        if (!folded) {
-            listOf(-1f, 1f).forEach { side ->
-                val ang = flap * side
-                rotate(ang, pivot = Offset(cx, cy)) {
-                    val path = Path()
-                    path.moveTo(cx, cy)
-                    path.cubicTo(
-                        cx + side * w * 0.10f, cy - w * 0.16f,
-                        cx + side * w * 0.32f, cy - w * 0.34f,
-                        cx + side * w * 0.46f, cy - w * 0.08f
-                    )
-                    path.cubicTo(
-                        cx + side * w * 0.30f, cy - w * 0.05f,
-                        cx + side * w * 0.13f, cy, cx, cy
-                    )
-                    drawPath(path, Color(0xFFE8E4D8).copy(alpha = 0.55f + shine * 0.4f))
-                    drawPath(path, C.Gold, style = Stroke(width = 2.dp.toPx()))
-                }
+
+    if (artId != 0) {
+        Box(Modifier.size(240.dp), contentAlignment = Alignment.Center) {
+            Image(
+                painterResource(artId), contentDescription = "Золотой снитч",
+                modifier = Modifier
+                    .fillMaxSize()
+                    .scale(if (flying) 1f + shine * 0.04f else 1f)
+                    .rotate(if (folded) 0f else flap * 0.12f)
+                    .padding(top = bob.dp * 4),
+                contentScale = ContentScale.Fit
+            )
+            if (folded) {
+                Text("Крылышки сложены", color = C.Muted, fontSize = 12.sp, fontFamily = TitleFont)
             }
         }
-        drawCircle(C.Gold, radius = r, center = Offset(cx, cy))
-        drawCircle(Color(0xFFB8892E), radius = r, center = Offset(cx, cy), style = Stroke(width = 3.dp.toPx()))
-        drawCircle(C.GoldLight.copy(alpha = shine * 0.8f), radius = r * 0.5f, center = Offset(cx - r * 0.28f, cy - r * 0.28f))
-        if (folded) {
-            drawLine(C.GoldDark, Offset(cx - r * 0.9f, cy), Offset(cx - r * 0.4f, cy), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
-            drawLine(C.GoldDark, Offset(cx + r * 0.4f, cy), Offset(cx + r * 0.9f, cy), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
+    } else {
+        Canvas(Modifier.size(240.dp)) {
+            val w = size.width; val h = size.height
+            val cx = w / 2; val cy = h / 2 + bob
+            val r = w * 0.17f
+            if (!folded) {
+                listOf(-1f, 1f).forEach { side ->
+                    val ang = flap * side
+                    rotate(ang, pivot = Offset(cx, cy)) {
+                        val path = Path()
+                        path.moveTo(cx, cy)
+                        path.cubicTo(
+                            cx + side * w * 0.10f, cy - w * 0.16f,
+                            cx + side * w * 0.32f, cy - w * 0.34f,
+                            cx + side * w * 0.46f, cy - w * 0.08f
+                        )
+                        path.cubicTo(
+                            cx + side * w * 0.30f, cy - w * 0.05f,
+                            cx + side * w * 0.13f, cy, cx, cy
+                        )
+                        drawPath(path, Color(0xFFE8E4D8).copy(alpha = 0.5f + shine * 0.45f))
+                        drawPath(path, C.Gold, style = Stroke(width = 2.dp.toPx()))
+                    }
+                }
+            }
+            drawCircle(C.Gold, radius = r, center = Offset(cx, cy))
+            drawCircle(Color(0xFFB8892E), radius = r, center = Offset(cx, cy), style = Stroke(width = 3.dp.toPx()))
+            drawCircle(C.GoldLight.copy(alpha = shine * 0.8f), radius = r * 0.5f, center = Offset(cx - r * 0.28f, cy - r * 0.28f))
+            if (folded) {
+                drawLine(C.GoldDark, Offset(cx - r * 0.9f, cy), Offset(cx - r * 0.4f, cy), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
+                drawLine(C.GoldDark, Offset(cx + r * 0.4f, cy), Offset(cx + r * 0.9f, cy), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
+            }
         }
     }
 }
@@ -1267,7 +1208,7 @@ fun SnitchOverlay(onClose: () -> Unit) {
     }
 
     Box(
-        Modifier.fillMaxSize().background(Color(0xF00B1420)),
+        Modifier.fillMaxSize().background(Color(0xF20B1526)),
         contentAlignment = Alignment.Center
     ) {
         Column(
@@ -1277,71 +1218,93 @@ fun SnitchOverlay(onClose: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(Modifier.fillMaxWidth()) {
-                Text("Золотой снитч", color = C.Gold, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text("Золотой снитч", color = C.Gold, fontSize = 24.sp, fontFamily = TitleFont, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 Text("✕", color = C.Muted, fontSize = 20.sp, modifier = Modifier.clickable { onClose() }.padding(8.dp))
             }
             val running = state == 1
             val paused = state == 2
             FlyingSnitch(flying = running, calm = paused, folded = finished)
             if (!finished) {
-                Text(fmtRem(if (running || paused) rem else Snitch.duration(ctx)), color = C.GoldLight, fontSize = 46.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    fmtRem(if (running || paused) rem else Snitch.duration(ctx)),
+                    color = C.GoldLight, fontSize = 52.sp, fontFamily = TitleFont, fontWeight = FontWeight.Light,
+                    letterSpacing = 3.sp
+                )
                 Text(
                     when {
                         running -> "Снитч порхает — летите своим курсом"
                         paused -> "Снитч отдыхает вместе с вами"
-                        else -> "Выберите, сколько он будет порхать"
+                        else -> "Сколько он будет порхать?"
                     },
-                    color = C.Muted, fontSize = 13.sp
+                    color = C.Silver, fontSize = 13.sp, fontFamily = TitleFont, letterSpacing = 0.6.sp
                 )
             } else {
-                Text("Крылышки сложены.", color = C.Gold, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                Text("Время вышло. Дальше — только ваше решение.", color = C.Muted, fontSize = 14.sp)
+                Text("Крылышки сложены.", color = C.Gold, fontSize = 24.sp, fontFamily = TitleFont)
+                Text("Время вышло. Дальше — только ваше решение.", color = C.Silver, fontSize = 14.sp, fontFamily = TitleFont)
             }
             if (!running && !paused) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScrollCompat()) {
-                    listOf(5, 10, 15, 20, 25, 30, 45, 60).forEach { mins ->
-                        Button(
-                            onClick = { Snitch.start(ctx, mins); finished = false; state = 1 },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = if (Snitch.duration(ctx) == mins * 60000L && !finished) C.Gold else C.DeepBlue
-                            )
-                        ) { Text("$min", color = C.GoldLight, fontSize = 14.sp) }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(5, 10, 15, 20, 25).forEach { mins ->
+                        val sel = Snitch.duration(ctx) == mins * 60000L && !finished
+                        Text(
+                            "$mins",
+                            fontSize = 16.sp, fontFamily = TitleFont, fontWeight = FontWeight.Light,
+                            color = if (sel) C.DeepBlue else C.GoldLight,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(if (sel) C.Gold else Color.Transparent)
+                                .border(1.dp, C.Gold.copy(alpha = 0.6f), CircleShape)
+                                .clickable { Snitch.start(ctx, mins); finished = false; state = 1 }
+                                .padding(horizontal = 14.dp, vertical = 10.dp)
+                        )
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
                         value = custom, onValueChange = { custom = it },
-                        label = { Text("Своё, мин") },
-                        modifier = Modifier.width(140.dp), singleLine = true
+                        label = { Text("Своё, мин", color = C.Muted) },
+                        modifier = Modifier.width(130.dp), singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = C.GoldLight, unfocusedTextColor = C.GoldLight,
+                            focusedBorderColor = C.Gold, unfocusedBorderColor = C.Gold.copy(alpha = 0.4f)
+                        )
                     )
-                    Button(
-                        onClick = {
-                            val n = custom.trim().toIntOrNull()
-                            if (n != null && n in 1..600) {
-                                Snitch.start(ctx, n); finished = false; state = 1; custom = ""
+                    Text(
+                        "Полетели",
+                        fontSize = 15.sp, fontFamily = TitleFont, color = C.Gold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .border(1.dp, C.Gold.copy(alpha = 0.7f), RoundedCornerShape(50))
+                            .clickable {
+                                val n = custom.trim().toIntOrNull()
+                                if (n != null && n in 1..600) { Snitch.start(ctx, n); finished = false; state = 1; custom = "" }
                             }
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = C.Emerald)
-                    ) { Text("Полетели", color = Color.White) }
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                    )
                 }
             }
             if (running) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(onClick = { Snitch.pause(ctx); state = 2 }, colors = ButtonDefaults.buttonColors(containerColor = C.Amber)) { Text("Пауза", color = C.Ink) }
-                    OutlinedButton(onClick = { Snitch.reset(ctx); state = 0; finished = false }) { Text("Сброс", color = C.GoldLight) }
+                    Chip("Пауза", false) { Snitch.pause(ctx); state = 2 }
+                    Chip("Сброс", false) { Snitch.reset(ctx); state = 0; finished = false }
                 }
             }
             if (paused) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(onClick = { Snitch.resume(ctx); state = 1 }, colors = ButtonDefaults.buttonColors(containerColor = C.Emerald)) { Text("Продолжить", color = Color.White) }
-                    OutlinedButton(onClick = { Snitch.reset(ctx); state = 0; finished = false }) { Text("Сброс", color = C.GoldLight) }
+                    Chip("Продолжить", false) { Snitch.resume(ctx); state = 1 }
+                    Chip("Сброс", false) { Snitch.reset(ctx); state = 0; finished = false }
                 }
             }
             if (finished) {
-                Button(
-                    onClick = { finished = false; state = 0 },
-                    colors = ButtonDefaults.buttonColors(containerColor = C.Gold)
-                ) { Text("Новый полёт", color = C.Ink) }
+                Text(
+                    "Новый полёт",
+                    fontSize = 15.sp, fontFamily = TitleFont, color = C.DeepBlue,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(C.Gold)
+                        .clickable { finished = false; state = 0 }
+                        .padding(horizontal = 20.dp, vertical = 10.dp)
+                )
             }
             Spacer(Modifier.height(6.dp))
         }
@@ -1349,7 +1312,7 @@ fun SnitchOverlay(onClose: () -> Unit) {
     if (showReward) RewardDialog(onClose = { showReward = false })
 }
 
-// ---------- ROOM OF REQUIREMENT ----------
+// ---------- DRAGON BREATHING ----------
 
 @Composable
 fun RoomOverlay(onClose: () -> Unit) {
@@ -1368,8 +1331,13 @@ fun RoomOverlay(onClose: () -> Unit) {
         "Посмотреть в окно на небо"
     )
     var checked by remember { mutableStateOf(setOf<Int>()) }
+    var rituals by remember { mutableStateOf(Store.rituals(ctx)) }
+    var ritualEnabled by remember { mutableStateOf(Store.ritualEnabled(ctx)) }
+    var ritualText by remember { mutableStateOf("") }
+    var ritualTime by remember { mutableStateOf("") }
+
     Box(
-        Modifier.fillMaxSize().background(Color(0xF014221B)),
+        Modifier.fillMaxSize().background(Color(0xF20B1526)),
         contentAlignment = Alignment.Center
     ) {
         Column(
@@ -1379,36 +1347,171 @@ fun RoomOverlay(onClose: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Row(Modifier.fillMaxWidth()) {
-                Text("Выручай-комната", color = C.Gold, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Text("Дыхание дракона", color = C.Gold, fontSize = 24.sp, fontFamily = TitleFont, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                 Text("✕", color = C.Muted, fontSize = 20.sp, modifier = Modifier.clickable { onClose() }.padding(8.dp))
             }
-            Box(Modifier.size(200.dp), contentAlignment = Alignment.Center) {
-                Canvas(Modifier.size(200.dp)) {
-                    drawCircle(C.Emerald.copy(alpha = 0.5f), radius = size.minDimension / 2f * scale)
-                    drawCircle(C.Gold.copy(alpha = 0.8f), radius = size.minDimension / 2f * scale, style = Stroke(width = 2.dp.toPx()))
+            Box(Modifier.size(190.dp), contentAlignment = Alignment.Center) {
+                Canvas(Modifier.size(190.dp)) {
+                    drawCircle(C.Amber.copy(alpha = 0.28f), radius = size.minDimension / 2f * scale)
+                    drawCircle(Color(0xFFE8863A).copy(alpha = 0.25f), radius = size.minDimension / 2.4f * scale)
+                    drawCircle(C.Gold.copy(alpha = 0.85f), radius = size.minDimension / 2f * scale, style = Stroke(width = 2.dp.toPx()))
                 }
-                Text(if (scale < 0.82f) "Выдох…" else "Вдох…", color = C.GoldLight, fontSize = 18.sp)
+                Text(if (scale < 0.82f) "Выдох…" else "Вдох…", color = C.GoldLight, fontSize = 18.sp, fontFamily = TitleFont)
             }
             ParchCard {
-                Text("Что помогает при перегрузе", color = C.Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                Text("Ничего из этого не является обязательным. Просто варианты, когда сил мало.", color = C.Ink.copy(alpha = 0.65f), fontSize = 12.sp)
+                Text("Что помогает при перегрузе", color = C.Gold, fontSize = 16.sp, fontFamily = TitleFont)
+                Text("Ничего из этого не является обязательным. Просто варианты, когда сил мало.", color = C.Silver, fontSize = 12.sp, fontFamily = TitleFont)
                 actions.forEachIndexed { i, a ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         MagicCheck(done = checked.contains(i), onClick = {
                             checked = if (checked.contains(i)) checked - i else checked + i
                         })
                         Spacer(Modifier.width(10.dp))
-                        Text(a, color = C.Ink, fontSize = 14.sp)
+                        Text(a, color = C.Paper, fontSize = 14.sp, fontFamily = TitleFont)
                     }
                 }
             }
             ParchCard {
-                Text("Цитата дня", color = C.Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                Text("«${quoteOfDay.en}»", color = C.Ink, fontSize = 14.sp)
-                Text("«${quoteOfDay.ru}»", color = C.Ink.copy(alpha = 0.85f), fontSize = 13.sp)
-                Text("— ${quoteOfDay.by}", color = C.GoldDark, fontSize = 11.sp)
+                Text("Цитата дня", color = C.Gold, fontSize = 15.sp, fontFamily = TitleFont)
+                Text("«${quoteOfDay.en}»", color = C.Paper, fontSize = 14.sp, fontFamily = TitleFont)
+                Text("«${quoteOfDay.ru}»", color = C.Paper.copy(alpha = 0.85f), fontSize = 13.sp, fontFamily = TitleFont)
+                Text("— ${quoteOfDay.by}", color = C.GoldDark, fontSize = 11.sp, fontFamily = TitleFont)
+            }
+            ParchCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Ритуалы", color = C.Gold, fontSize = 16.sp, fontFamily = TitleFont, modifier = Modifier.weight(1f))
+                    Text(
+                        if (ritualEnabled) "вкл" else "выкл",
+                        fontSize = 12.sp, fontFamily = TitleFont,
+                        color = if (ritualEnabled) C.Emerald else C.Muted,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .border(1.dp, C.Gold.copy(alpha = 0.5f), RoundedCornerShape(50))
+                            .clickable {
+                                ritualEnabled = !ritualEnabled
+                                Store.setRitualEnabled(ctx, ritualEnabled)
+                                Rituals.scheduleDaily(ctx)
+                            }
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
+                }
+                Text("Мягкое напоминание о воде, капе и привычках — одно в день.", color = C.Silver, fontSize = 12.sp, fontFamily = TitleFont)
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedTextField(
+                        value = ritualText, onValueChange = { ritualText = it },
+                        label = { Text("Ритуал", color = C.Muted) }, modifier = Modifier.weight(2f), singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = C.Paper, unfocusedTextColor = C.Paper,
+                            focusedBorderColor = C.Gold, unfocusedBorderColor = C.Gold.copy(alpha = 0.4f)
+                        )
+                    )
+                    OutlinedTextField(
+                        value = ritualTime, onValueChange = { ritualTime = it },
+                        label = { Text("ЧЧ:ММ", color = C.Muted) }, modifier = Modifier.weight(1f), singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = C.Paper, unfocusedTextColor = C.Paper,
+                            focusedBorderColor = C.Gold, unfocusedBorderColor = C.Gold.copy(alpha = 0.4f)
+                        )
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Добавить",
+                    fontSize = 14.sp, fontFamily = TitleFont, color = C.Gold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .border(1.dp, C.Gold.copy(alpha = 0.7f), RoundedCornerShape(50))
+                        .clickable {
+                            if (ritualText.isNotBlank()) {
+                                val tt = if (ritualTime.matches(Regex("\\d{1,2}:\\d{2}"))) ritualTime else "20:00"
+                                val l = Store.rituals(ctx).toMutableList()
+                                l.add(ritualText.trim() + "|" + tt)
+                                Store.saveRituals(ctx, l)
+                                rituals = Store.rituals(ctx)
+                                ritualText = ""; ritualTime = ""
+                                Rituals.scheduleDaily(ctx)
+                            }
+                        }
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                )
+                rituals.forEach { r ->
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                        Text("• ${r.split("|").getOrNull(0) ?: r}  (${r.split("|").getOrNull(1) ?: ""})", color = C.Paper, fontSize = 14.sp, fontFamily = TitleFont, modifier = Modifier.weight(1f))
+                        Text("✕", color = C.GoldDark, fontSize = 15.sp, modifier = Modifier
+                            .clickable {
+                                val l = Store.rituals(ctx).toMutableList()
+                                l.remove(r)
+                                Store.saveRituals(ctx, l)
+                                rituals = Store.rituals(ctx)
+                                Rituals.scheduleDaily(ctx)
+                            }
+                            .padding(6.dp))
+                    }
+                }
             }
             Spacer(Modifier.height(6.dp))
+        }
+    }
+}
+
+// ---------- SETTINGS ----------
+
+@Composable
+fun SettingsOverlay(onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    var key by remember { mutableStateOf(Store.yandexKey(ctx)) }
+    val bgNames = listOf("Авто", "Осень", "Зима", "Весна", "Лето")
+    Box(Modifier.fillMaxSize().background(Color(0xB30B1526)), contentAlignment = Alignment.Center) {
+        Surface(color = C.Glass, shape = RoundedCornerShape(20.dp), border = androidx.compose.foundation.BorderStroke(1.dp, C.Gold.copy(alpha = 0.4f))) {
+            Column(
+                Modifier.padding(16.dp).width(320.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Настройки", color = C.Gold, fontSize = 18.sp, fontFamily = TitleFont, modifier = Modifier.weight(1f))
+                    Text("✕", color = C.Muted, fontSize = 18.sp, modifier = Modifier.clickable { onClose() }.padding(4.dp))
+                }
+                Text("Сезонные обои", color = C.Paper, fontSize = 14.sp, fontFamily = TitleFont)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    bgNames.forEachIndexed { i, n ->
+                        val sel = Store.bgOverride(ctx) == i
+                        Text(
+                            n, fontSize = 12.sp, fontFamily = TitleFont,
+                            color = if (sel) C.DeepBlue else C.GoldLight,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(if (sel) C.Gold else Color.Transparent)
+                                .border(1.dp, C.Gold.copy(alpha = 0.5f), RoundedCornerShape(50))
+                                .clickable { Store.setBgOverride(ctx, i) }
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+                Text("Яндекс ИИ (необязательно)", color = C.Paper, fontSize = 14.sp, fontFamily = TitleFont)
+                Text("Формат: folderId|ApiKey — без пробелов. Без ключа Омут работает полностью офлайн.", color = C.Silver, fontSize = 12.sp, fontFamily = TitleFont)
+                OutlinedTextField(
+                    value = key, onValueChange = { key = it },
+                    label = { Text("folderId|ApiKey", color = C.Muted) }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = C.Paper, unfocusedTextColor = C.Paper,
+                        focusedBorderColor = C.Gold, unfocusedBorderColor = C.Gold.copy(alpha = 0.4f)
+                    )
+                )
+                Text(
+                    "Сохранить ключ",
+                    fontSize = 14.sp, fontFamily = TitleFont, color = C.Gold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .border(1.dp, C.Gold.copy(alpha = 0.7f), RoundedCornerShape(50))
+                        .clickable { Store.setYandexKey(ctx, key.trim()) }
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                )
+                Text(
+                    "Серия: ${Store.streak(ctx)} дней подряд с хотя бы одним делом. Просто заметка на полях.",
+                    color = C.Silver, fontSize = 12.sp, fontFamily = TitleFont
+                )
+            }
         }
     }
 }
