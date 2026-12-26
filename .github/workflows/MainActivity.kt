@@ -158,28 +158,42 @@ fun fmtRem(ms: Long): String {
     else String.format(Locale.US, "%02d:%02d", m, s)
 }
 
+// ---------- правила дат ----------
+// Слова-указатели дат, по которым режем мысль на куски.
+val DateWords = Regex(
+    "(?i)(сегодня|завтра|послезавтра|в\\s+понедельник|во\\s+вторник|в\\s+среду|в\\s+четверг|в\\s+пятницу|в\\s+субботу|в\\s+воскресенье)"
+)
+
+// Сколько дней прибавить к сегодня: 0 — сегодня, 1 — завтра, 2 — послезавтра,
+// а для дня недели — ближайший будущий (если сегодня тот же день — этот день).
+fun dateOffsetFrom(low: String): Int {
+    if (low.contains("послезавтра")) return 2
+    if (low.contains("завтра")) return 1
+    val todayDow = Calendar.getInstance().get(Calendar.DAY_OF_WEEK) // вс=1 ... сб=7
+    val targets = listOf(
+        "понедельник" to 2,
+        "вторник" to 3,
+        "сред" to 4,
+        "четверг" to 5,
+        "пятниц" to 6,
+        "суббот" to 7,
+        "воскресень" to 1
+    )
+    for ((w, t) in targets) {
+        if (low.contains(w)) return (t - todayDow + 7) % 7
+    }
+    return -1 // указателя даты нет
+}
+
 fun applyReport(c: Context, rp: Parser.Parsed) {
     val today = Store.today()
-    // Страховка 1: нейросеть иногда пишет «завтра» в тексте и ставит дату «сегодня».
-    // Перепроверяем: если в тексте есть «завтра»/«послезавтра» — переносим дату и чистим слово.
-    fun fixTask(text: String, date: String): Pair<String, String> {
-        val low = text.lowercase(Locale("ru"))
-        return when {
-            low.contains("послезавтра") ->
-                Parser.capFirst(text.replace(Regex("(?i)\\s*послезавтра\\b"), "").trim().trimEnd('.', ',')) to
-                        maxOf(date, Store.addDays(today, 2))
-            low.contains("завтра") ->
-                Parser.capFirst(text.replace(Regex("(?i)\\s*завтра\\b"), "").trim().trimEnd('.', ',')) to
-                        maxOf(date, Store.addDays(today, 1))
-            else -> text to date
-        }
-    }
     val ts = Store.tasks(c).toMutableList()
     for ((text, date) in rp.tasks) {
-        val (t, d0) = fixTask(text, date)
-        // Страховка 2: пустая или кривая дата от нейросети — считаем делом на сегодня.
-        val d = if (Regex("\\d{4}-\\d{2}-\\d{2}").matches(d0)) d0 else today
-        ts.add(Task(Store.nextId(), t, d, "", false, false, ""))
+        // Страховка: пустая или кривая дата от нейросети — считаем делом на сегодня.
+        val d = if (Regex("\\d{4}-\\d{2}-\\d{2}").matches(date)) date else today
+        // Дедупликация: одно и то же дело на ту же дату не пишем второй раз.
+        if (ts.none { it.text == text && it.date == d })
+            ts.add(Task(Store.nextId(), text, d, "", false, false, ""))
     }
     Store.saveTasks(c, ts)
     val ps = Store.purchases(c).toMutableList()
@@ -187,7 +201,7 @@ fun applyReport(c: Context, rp: Parser.Parsed) {
     Store.savePurchases(c, ps)
     val ns = Store.notes(c).toMutableList()
     ns.addAll(rp.notes)
-    // Страховка 3: нераспознанное не исчезает в никуда — падает в заметки.
+    // Страховка: нераспознанное не исчезает в никуда — падает в заметки.
     if (rp.unknown.isNotEmpty()) ns.addAll(rp.unknown)
     Store.saveNotes(c, ns)
     val ms = Store.memories(c).toMutableList(); ms.addAll(rp.memories); Store.saveMemories(c, ms)
@@ -708,6 +722,7 @@ fun TasksScreen() {
                 )
             )
             Spacer(Modifier.height(6.dp))
+            // Дата выбирается пальцем через календарь Android — никаких «ГГГГ-ММ-ДД» руками.
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier.weight(1f)
@@ -862,6 +877,13 @@ fun TasksScreen() {
                             )
                         }
                     }
+                    // Перенести дело на завтра одним тапом.
+                    Text("→ завтра", color = C.GoldDark, fontSize = 12.sp, fontFamily = TitleFont,
+                        modifier = Modifier.clickable {
+                            val list = Store.tasks(ctx).toMutableList()
+                            val i = list.indexOfFirst { it.id == t.id }
+                            if (i >= 0) { list[i] = t.copy(date = Store.addDays(Store.today(), 1)); save(list) }
+                        }.padding(4.dp))
                     if (t.important) Text("★", color = C.Amber, fontSize = 14.sp)
                     Text("✕", color = C.GoldDark, fontSize = 15.sp, modifier = Modifier
                         .clickable { save(Store.tasks(ctx).filter { it.id != t.id }) }
@@ -1018,10 +1040,56 @@ fun PensieveScreen() {
                 onClick = {
                     if (input.isNotBlank()) {
                         busy = true
+                        val raw = input
                         scope.launch(Dispatchers.IO) {
-                            val r = Ai.process(ctx, input)
+                            // Даты решает приложение, а не нейросеть: мысль режем на куски
+                            // по словам-указателям — «сегодня», «завтра», «послезавтра», «в пятницу» и т.д.
+                            // У каждого куска своя дата. Нейросеть только формулирует.
+                            val segs = raw.split('\n').flatMap { line ->
+                                line.split(Regex("(?=(?i)(?:$DateWords))"))
+                                    .map { it.trim() }
+                                    .filter { it.isNotBlank() }
+                            }
+                            val today = Store.today()
+                            val mTasks = mutableListOf<Pair<String, String>>()
+                            val mPurchases = mutableListOf<String>()
+                            val mNotes = mutableListOf<String>()
+                            val mMemories = mutableListOf<String>()
+                            val mUnknown = mutableListOf<String>()
+                            for (seg in segs) {
+                                val low = seg.lowercase(Locale("ru"))
+                                val off = dateOffsetFrom(low)
+                                // Вычищаем слова дат, чтобы они не липли к тексту дела.
+                                val clean = seg.replace(DateWords, " ")
+                                    .replace(Regex("\\s{2,}"), " ")
+                                    .trim(' ', ',', '.', '-', '–')
+                                if (clean.isBlank()) continue // кусок был только словом даты
+                                val r = Ai.process(ctx, clean)
+                                if (r.tasks.isEmpty() && r.purchases.isEmpty() && r.notes.isEmpty() &&
+                                    r.memories.isEmpty() && r.unknown.isEmpty()
+                                ) {
+                                    mUnknown.add(seg) // не разобралось — не теряем
+                                } else {
+                                    for ((t, d) in r.tasks) {
+                                        val d2 = if (off >= 0) Store.addDays(today, off)
+                                        else if (Regex("\\d{4}-\\d{2}-\\d{2}").matches(d)) d else today
+                                        mTasks.add(Parser.capFirst(t) to d2)
+                                    }
+                                    mPurchases.addAll(r.purchases)
+                                    mNotes.addAll(r.notes + r.unknown)
+                                    mMemories.addAll(r.memories)
+                                }
+                            }
+                            val merged = Parser.Parsed(
+                                tasks = mTasks,
+                                purchases = mPurchases,
+                                notes = mNotes,
+                                memories = mMemories,
+                                dates = emptyList(),
+                                unknown = mUnknown
+                            )
                             withContext(Dispatchers.Main) {
-                                report = r
+                                report = merged
                                 busy = false
                                 input = ""
                             }
@@ -1070,8 +1138,73 @@ fun PensieveScreen() {
             }
             Spacer(Modifier.height(10.dp))
         }
+
         report?.let { rp ->
-            var savedMsg by remember { mutableStateOf("") }
+            // Редактируемый отчёт: ✎ переписать строку, ✕ убрать, внизу — добавить своё.
+            var eTasks by remember(rp) { mutableStateOf(rp.tasks.toMutableList()) }
+            var ePurchases by remember(rp) { mutableStateOf(rp.purchases.toMutableList()) }
+            var eNotes by remember(rp) { mutableStateOf((rp.notes + rp.unknown).toMutableList()) }
+            var eMemories by remember(rp) { mutableStateOf(rp.memories.toMutableList()) }
+            var editKey by remember(rp) { mutableStateOf("") }
+            var editText by remember(rp) { mutableStateOf("") }
+            var addCat by remember(rp) { mutableIntStateOf(0) }
+            var addText by remember(rp) { mutableStateOf("") }
+            var savedMsg by remember(rp) { mutableStateOf("") }
+
+            @Composable
+            fun EditRow(id: String, text: String, fs: Int, pretty: Boolean, onSet: (String) -> Unit, onDel: () -> Unit) {
+                if (editKey == id) {
+                    OutlinedTextField(
+                        value = editText, onValueChange = { editText = it },
+                        modifier = Modifier.fillMaxWidth(), minLines = 1,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = C.GoldLight, unfocusedTextColor = C.GoldLight,
+                            focusedBorderColor = C.Gold, unfocusedBorderColor = C.Gold.copy(alpha = 0.4f)
+                        )
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            "Готово",
+                            color = C.DeepBlue, fontSize = 12.sp, fontFamily = TitleFont,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(C.Gold)
+                                .clickable {
+                                    if (editText.isNotBlank()) onSet(editText.trim())
+                                    editKey = ""
+                                }
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                        Text(
+                            "Убрать",
+                            color = C.GoldLight, fontSize = 12.sp, fontFamily = TitleFont,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .border(1.dp, C.Gold.copy(alpha = 0.4f), RoundedCornerShape(50))
+                                .clickable { onDel(); editKey = "" }
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                        Text(
+                            "Отмена",
+                            color = C.Muted, fontSize = 12.sp, fontFamily = TitleFont,
+                            modifier = Modifier.clickable { editKey = "" }.padding(horizontal = 6.dp, vertical = 6.dp)
+                        )
+                    }
+                } else {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("•  ", color = C.GoldDark, fontSize = fs.sp)
+                        Box(Modifier.weight(1f)) {
+                            if (pretty) TaskTitle(text, fs)
+                            else Text(text, color = C.Paper, fontSize = fs.sp, fontFamily = TitleFont)
+                        }
+                        Text("✎", color = C.GoldDark, fontSize = fs.sp,
+                            modifier = Modifier.clickable { editKey = id; editText = text }.padding(4.dp))
+                        Text("✕", color = C.GoldDark, fontSize = fs.sp,
+                            modifier = Modifier.clickable(onClick = onDel).padding(4.dp))
+                    }
+                }
+            }
+
             Box(
                 Modifier.fillMaxSize().background(Color(0xD90B1526)),
                 contentAlignment = Alignment.Center
@@ -1082,49 +1215,124 @@ fun PensieveScreen() {
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text("Отчёт Омута", color = C.Gold, fontSize = 18.sp, fontFamily = TitleFont, fontWeight = FontWeight.SemiBold)
-                        if (rp.tasks.isNotEmpty()) {
-                            Text("Задачи: ${rp.tasks.size}", color = C.Emerald, fontWeight = FontWeight.Bold, fontFamily = TitleFont)
-                            rp.tasks.forEach { Row { Text("• ", color = C.GoldDark); TaskTitle(it.first, 13) } }
+                        Text(
+                            "Можно поправить: ✎ — переписать строку, ✕ — убрать. Внизу — добавить своё в нужную категорию.",
+                            color = C.Muted, fontSize = 11.sp, fontFamily = TitleFont
+                        )
+
+                        if (eTasks.isNotEmpty()) {
+                            Text("Задачи: ${eTasks.size}", color = C.Emerald, fontWeight = FontWeight.Bold, fontFamily = TitleFont)
+                            eTasks.forEachIndexed { i, t ->
+                                EditRow(
+                                    "t$i", t, 14, pretty = true,
+                                    onSet = { newT -> eTasks = eTasks.toMutableList().also { it[i] = newT } },
+                                    onDel = { eTasks = eTasks.toMutableList().also { it.removeAt(i) } }
+                                )
+                            }
                         }
-                        if (rp.purchases.isNotEmpty()) {
-                            Text("Хогсмид: ${rp.purchases.size}", color = C.Emerald, fontWeight = FontWeight.Bold, fontFamily = TitleFont)
-                            rp.purchases.forEach { Text("• $it", color = C.Paper, fontSize = 13.sp, fontFamily = TitleFont) }
+                        if (ePurchases.isNotEmpty()) {
+                            Text("Хогсмид: ${ePurchases.size}", color = C.Emerald, fontWeight = FontWeight.Bold, fontFamily = TitleFont)
+                            ePurchases.forEachIndexed { i, p ->
+                                EditRow(
+                                    "p$i", p, 13, pretty = false,
+                                    onSet = { newT -> ePurchases = ePurchases.toMutableList().also { it[i] = newT } },
+                                    onDel = { ePurchases = ePurchases.toMutableList().also { it.removeAt(i) } }
+                                )
+                            }
                         }
-                        if (rp.notes.isNotEmpty()) {
-                            Text("Заметки: ${rp.notes.size}", color = C.Paper, fontWeight = FontWeight.Bold, fontFamily = TitleFont)
-                            rp.notes.forEach { Text("• $it", color = C.Paper, fontSize = 13.sp, fontFamily = TitleFont) }
+                        if (eNotes.isNotEmpty()) {
+                            Text("Заметки: ${eNotes.size}", color = C.Paper, fontWeight = FontWeight.Bold, fontFamily = TitleFont)
+                            eNotes.forEachIndexed { i, n ->
+                                EditRow(
+                                    "n$i", n, 13, pretty = false,
+                                    onSet = { newT -> eNotes = eNotes.toMutableList().also { it[i] = newT } },
+                                    onDel = { eNotes = eNotes.toMutableList().also { it.removeAt(i) } }
+                                )
+                            }
                         }
-                        if (rp.memories.isNotEmpty()) {
-                            Text("Воспоминания: ${rp.memories.size}", color = C.Bordeaux, fontWeight = FontWeight.Bold, fontFamily = TitleFont)
-                            rp.memories.forEach { Text("• $it", color = C.Paper, fontSize = 13.sp, fontFamily = TitleFont) }
+                        if (eMemories.isNotEmpty()) {
+                            Text("Мысли: ${eMemories.size}", color = C.Bordeaux, fontWeight = FontWeight.Bold, fontFamily = TitleFont)
+                            eMemories.forEachIndexed { i, m ->
+                                EditRow(
+                                    "m$i", m, 13, pretty = false,
+                                    onSet = { newT -> eMemories = eMemories.toMutableList().also { it[i] = newT } },
+                                    onDel = { eMemories = eMemories.toMutableList().also { it.removeAt(i) } }
+                                )
+                            }
                         }
-                        if (rp.unknown.isNotEmpty()) {
-                            Text("Нераспознанное:", color = C.Crimson, fontWeight = FontWeight.Bold, fontFamily = TitleFont)
-                            rp.unknown.forEach { Text("• $it", color = C.Paper, fontSize = 13.sp, fontFamily = TitleFont) }
-                        }
-                        if (rp.tasks.isEmpty() && rp.purchases.isEmpty() && rp.notes.isEmpty() && rp.memories.isEmpty() && rp.unknown.isEmpty()) {
+                        if (eTasks.isEmpty() && ePurchases.isEmpty() && eNotes.isEmpty() && eMemories.isEmpty()) {
                             Text("Омут молчит. Попробуйте переформулировать.", color = C.Paper, fontSize = 14.sp, fontFamily = TitleFont)
                         }
+
+                        Spacer(Modifier.height(6.dp))
+                        Text("Добавить в отчёт:", color = C.GoldDark, fontSize = 12.sp, fontFamily = TitleFont)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("Задача", "Хогсмид", "Заметка", "Мысль").forEachIndexed { i, n ->
+                                Chip(n, addCat == i, tint = when (i) { 0 -> C.Emerald; 1 -> C.Amber; 2 -> C.Gold; else -> C.Bordeaux }) { addCat = i }
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            OutlinedTextField(
+                                value = addText, onValueChange = { addText = it },
+                                label = { Text("Своё, одним куском", color = C.Muted) },
+                                modifier = Modifier.weight(1f), singleLine = true,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = C.GoldLight, unfocusedTextColor = C.GoldLight,
+                                    focusedBorderColor = C.Gold, unfocusedBorderColor = C.Gold.copy(alpha = 0.4f)
+                                )
+                            )
+                            Text(
+                                "Добавить",
+                                fontSize = 13.sp, fontFamily = TitleFont, color = C.Gold,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .border(1.dp, C.Gold.copy(alpha = 0.7f), RoundedCornerShape(50))
+                                    .clickable {
+                                        val t = addText.trim()
+                                        if (t.isNotBlank()) {
+                                            when (addCat) {
+                                                0 -> eTasks = eTasks.toMutableList().also { it.add(t) }
+                                                1 -> ePurchases = ePurchases.toMutableList().also { it.add(t) }
+                                                2 -> eNotes = eNotes.toMutableList().also { it.add(t) }
+                                                else -> eMemories = eMemories.toMutableList().also { it.add(t) }
+                                            }
+                                            addText = ""
+                                        }
+                                    }
+                                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                            )
+                        }
+
                         Spacer(Modifier.height(8.dp))
                         if (savedMsg.isEmpty()) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(
                                     onClick = {
-                                        applyReport(ctx, rp)
+                                        val final = Parser.Parsed(
+                                            tasks = eTasks.toList(),
+                                            purchases = ePurchases.toList(),
+                                            notes = eNotes.toList(),
+                                            memories = eMemories.toList(),
+                                            dates = emptyList(),
+                                            unknown = emptyList()
+                                        )
+                                        applyReport(ctx, final)
                                         listTick++
                                         val parts = mutableListOf<String>()
-                                        if (rp.tasks.isNotEmpty()) parts.add("заклятий: ${rp.tasks.size}")
-                                        if (rp.purchases.isNotEmpty()) parts.add("покупок: ${rp.purchases.size}")
-                                        if (rp.notes.isNotEmpty()) parts.add("заметок: ${rp.notes.size}")
-                                        if (rp.memories.isNotEmpty()) parts.add("мыслей: ${rp.memories.size}")
+                                        if (eTasks.isNotEmpty()) parts.add("заклятий: ${eTasks.size}")
+                                        if (ePurchases.isNotEmpty()) parts.add("покупок: ${ePurchases.size}")
+                                        if (eNotes.isNotEmpty()) parts.add("заметок: ${eNotes.size}")
+                                        if (eMemories.isNotEmpty()) parts.add("мыслей: ${eMemories.size}")
                                         savedMsg = "Записано: " + parts.joinToString(", ")
                                     },
-                                    colors = ButtonDefaults.buttonColors(containerColor = C.Emerald)
+                                    colors = ButtonDefaults.buttonColors(containerColor = C.Emerald),
+                                    enabled = eTasks.isNotEmpty() || ePurchases.isNotEmpty() || eNotes.isNotEmpty() || eMemories.isNotEmpty()
                                 ) { Text("Сохранить всё", color = Color.White, fontFamily = TitleFont) }
                                 OutlinedButton(onClick = { report = null }) { Text("Отмена", color = C.GoldLight, fontFamily = TitleFont) }
                             }
                         } else {
                             Text(savedMsg, color = C.GoldLight, fontSize = 13.sp, fontFamily = TitleFont)
+                            OutlinedButton(onClick = { report = null }) { Text("Закрыть", color = C.GoldLight, fontFamily = TitleFont) }
                         }
                     }
                 }
