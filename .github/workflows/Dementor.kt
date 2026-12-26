@@ -156,7 +156,7 @@ object DementorBreaker {
         return fallback
     }
 
-    // Ключ в приложении хранится как ApiKey; формат folderId|ApiKey тоже поддержим.
+    // Ключ хранится как folderId|ApiKey; голый ApiKey без folderId Яндексом не принимается.
     private fun parseKey(raw: String): Pair<String, String> {
         val t = raw.trim()
         if (t.contains("|")) {
@@ -166,11 +166,19 @@ object DementorBreaker {
         return "" to t
     }
 
+    // Ключ берём там же, где его сохранили Настройки, — и подстраховываемся вторым местом.
+    private fun loadKey(ctx: Context): Pair<String, String> =
+        parseKey(Store.yandexKey(ctx).ifBlank { AiCloud.loadKey(ctx) })
+
     // Умный разбор: с ключом Яндекс ИИ — нейросеть, без — шаблоны.
     suspend fun breakdown(ctx: Context, input: String): List<String> = coroutineScope {
-        val (folder, apiKey) = parseKey(Store.yandexKey(ctx))
+        val (folder, apiKey) = loadKey(ctx)
         if (apiKey.isNotEmpty()) {
-            val modelUri = if (folder.isNotEmpty()) "gpt://$folder/yandexgpt-lite/latest" else "yandexgpt"
+            if (folder.isEmpty()) {
+                lastReason = "в ключе нет folderId — нужен формат folderId|ApiKey"
+                return@coroutineScope offlineSteps(input)
+            }
+            val modelUri = "gpt://$folder/yandexgpt-lite/latest"
             val prompt = "Ты — мягкий помощник человека с параличом действий при СДВГ. " +
                     "Разбей сказанное на 3-6 микрошагов, которые реально можно сделать, даже если совсем нет сил. " +
                     "Каждый шаг — одна короткая фраза в повелительном наклонении, максимум восемь слов, " +
@@ -192,9 +200,13 @@ object DementorBreaker {
 
     // Раздробить шаг на ещё более мелкие осколки.
     suspend fun crush(ctx: Context, step: String): List<String> = coroutineScope {
-        val (folder, apiKey) = parseKey(Store.yandexKey(ctx))
+        val (folder, apiKey) = loadKey(ctx)
         if (apiKey.isNotEmpty()) {
-            val modelUri = if (folder.isNotEmpty()) "gpt://$folder/yandexgpt-lite/latest" else "yandexgpt"
+            if (folder.isEmpty()) {
+                lastReason = "в ключе нет folderId — нужен формат folderId|ApiKey"
+                return@coroutineScope crushFallback
+            }
+            val modelUri = "gpt://$folder/yandexgpt-lite/latest"
             val prompt = "Человек с параличом действий не может сделать шаг. Раздроби его " +
                     "на 3-4 ещё более мелких подшага — каждый настолько мал, что почти невозможно НЕ сделать его. " +
                     "Тот же стиль: повелительное наклонение, до восьми слов, начинать с «посмотреть», «коснуться», «приблизить руку». " +
