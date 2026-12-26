@@ -116,13 +116,11 @@ object C {
     val Amber = Color(0xFFD9A441)
     val Crimson = Color(0xFFC0392B)
     val Muted = Color(0xFF9AA7BC)
-    // имена оставлены, чтобы не ломать другие файлы — значения теперь ночные
     val Parchment get() = Glass
     val Ink get() = Paper
     val NightGreen get() = DeepBlue
 }
 
-// Антиквенный шрифт. Сборка подставит вместо заглушки Cormorant с кириллицей.
 val TitleFont: FontFamily = /*PM_FONT*/ FontFamily.Serif
 
 class MainActivity : ComponentActivity() {
@@ -180,15 +178,15 @@ fun Root(startTab: Int) {
     var tab by rememberSaveable { mutableStateOf(startTab) }
     var showSnitch by rememberSaveable { mutableStateOf(false) }
     var showRoom by rememberSaveable { mutableStateOf(false) }
+    var showDementor by rememberSaveable { mutableStateOf(false) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var settingsTick by remember { mutableIntStateOf(0) }
 
-    // Кнопка «назад»: сначала закрывает оверлей, потом возвращает на «Сегодня»,
-    // и только с «Сегодня» выходит из приложения.
-    BackHandler(enabled = showSnitch || showRoom || showSettings || tab != 0) {
+    BackHandler(enabled = showSnitch || showRoom || showDementor || showSettings || tab != 0) {
         when {
             showSnitch -> showSnitch = false
             showRoom -> showRoom = false
+            showDementor -> showDementor = false
             showSettings -> { showSettings = false; settingsTick++ }
             tab != 0 -> tab = 0
         }
@@ -201,6 +199,7 @@ fun Root(startTab: Int) {
                     0 -> TodayScreen(
                         onSnitch = { showSnitch = true },
                         onRoom = { showRoom = true },
+                        onDementor = { showDementor = true },
                         onSettings = { showSettings = true },
                         goTo = { tab = it },
                         settingsTick = settingsTick
@@ -215,6 +214,13 @@ fun Root(startTab: Int) {
     }
     if (showSnitch) SnitchOverlay(onClose = { showSnitch = false })
     if (showRoom) RoomOverlay(onClose = { showRoom = false })
+    if (showDementor) {
+        val rootCtx = androidx.compose.ui.platform.LocalContext.current
+        DementorOverlay(
+            onClose = { showDementor = false },
+            onWin = { Store.bumpCounter(rootCtx, "dementor_win") }
+        )
+    }
     if (showSettings) SettingsOverlay(onClose = { showSettings = false; settingsTick++ })
 }
 
@@ -338,7 +344,6 @@ fun MagicCheck(done: Boolean, onClick: () -> Unit, sizeDp: Int = 22) {
     }
 }
 
-// Заголовок задачи: заклятие крупно, реальное дело — тонко в скобках.
 @Composable
 fun TaskTitle(full: String, size: Int = 15) {
     val m = Regex("^(.*?)\\s*\\((.*)\\)\\s*$").find(full)
@@ -471,7 +476,7 @@ fun MiniChalice(liquid: Color, glow: Float) {
 // ---------- TODAY ----------
 
 @Composable
-fun TodayScreen(onSnitch: () -> Unit, onRoom: () -> Unit, onSettings: () -> Unit, goTo: (Int) -> Unit, settingsTick: Int = 0) {
+fun TodayScreen(onSnitch: () -> Unit, onRoom: () -> Unit, onDementor: () -> Unit, onSettings: () -> Unit, goTo: (Int) -> Unit, settingsTick: Int = 0) {
     val ctx = LocalContext.current
     LaunchedEffect(Unit) { Store.carryOver(ctx) }
     var tasks by remember { mutableStateOf(Store.tasks(ctx).toMutableList()) }
@@ -491,7 +496,6 @@ fun TodayScreen(onSnitch: () -> Unit, onRoom: () -> Unit, onSettings: () -> Unit
     val dowStr = SimpleDateFormat("EEEE", Locale("ru")).format(cal.time)
 
     Box(Modifier.fillMaxSize()) {
-        // Обои перечитываются после закрытия настроек — выбор обоев теперь сразу виден.
         key(settingsTick) { Wallpaper(ctx) }
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(16.dp),
@@ -559,6 +563,7 @@ fun TodayScreen(onSnitch: () -> Unit, onRoom: () -> Unit, onSettings: () -> Unit
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 SmallGate("🐉 Дыхание дракона", Modifier.weight(1f), tint = C.Bordeaux) { onRoom() }
+                SmallGate("⚔ Битва с Дементором", Modifier.weight(1f), tint = Color(0xFF3A3350)) { onDementor() }
             }
 
             Spacer(Modifier.height(6.dp))
@@ -916,10 +921,10 @@ fun PensieveScreen() {
     var input by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var report by remember { mutableStateOf<Parser.Parsed?>(null) }
-    // Заметки перечитываются при каждом входе на экран.
-    var notesTick by remember { mutableIntStateOf(0) }
-    LaunchedEffect(notesTick) { }
-    val notes = remember(notesTick) { Store.notes(ctx) }
+    var listTick by remember { mutableIntStateOf(0) }
+    val notes = remember(listTick) { Store.notes(ctx) }
+    val memories = remember(listTick) { Store.memories(ctx) }
+    val aiOn = remember(listTick) { Store.yandexKey(ctx).isNotBlank() }
     val scope = rememberCoroutineScope()
     val voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
         if (res.resultCode == Activity.RESULT_OK) {
@@ -984,23 +989,40 @@ fun PensieveScreen() {
                 enabled = !busy
             ) { Text("Отпустить в чашу", color = Color.White, fontFamily = TitleFont) }
             if (busy) CircularProgressIndicator(color = C.Gold)
+            Text(
+                if (aiOn) "Разносит Яндекс ИИ" else "Работает Книга заклинаний (офлайн)",
+                color = if (aiOn) C.Emerald else C.Muted, fontSize = 11.sp, fontFamily = TitleFont
+            )
 
-            val memories = Store.memories(ctx)
             if (memories.isNotEmpty()) {
                 Spacer(Modifier.height(4.dp))
                 Text("Мысли без дел", color = C.GoldDark, fontSize = 14.sp, fontFamily = TitleFont)
                 memories.reversed().take(10).forEach { m ->
-                    Text("✦  $m", color = C.Silver, fontSize = 13.sp, fontFamily = TitleFont, modifier = Modifier.padding(vertical = 2.dp))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("✦  $m", color = C.Silver, fontSize = 13.sp, fontFamily = TitleFont, modifier = Modifier.weight(1f).padding(vertical = 2.dp))
+                        Text("✕", color = C.GoldDark, fontSize = 15.sp, modifier = Modifier
+                            .clickable {
+                                Store.saveMemories(ctx, Store.memories(ctx).filter { it != m })
+                                listTick++
+                            }
+                            .padding(6.dp))
+                    }
                 }
             }
 
-            // Заметки: то, что не стало делом. Раньше они были видны только здесь, в отчёте.
             if (notes.isNotEmpty()) {
                 Spacer(Modifier.height(4.dp))
                 Text("Заметки", color = C.GoldDark, fontSize = 14.sp, fontFamily = TitleFont)
-                Text("Сохранены с мыслями — просто текст, без дел.", color = C.Muted, fontSize = 11.sp, fontFamily = TitleFont)
                 notes.reversed().take(10).forEach { n ->
-                    Text("✎  $n", color = C.Silver, fontSize = 13.sp, fontFamily = TitleFont, modifier = Modifier.padding(vertical = 2.dp))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("✎  $n", color = C.Silver, fontSize = 13.sp, fontFamily = TitleFont, modifier = Modifier.weight(1f).padding(vertical = 2.dp))
+                        Text("✕", color = C.GoldDark, fontSize = 15.sp, modifier = Modifier
+                            .clickable {
+                                Store.saveNotes(ctx, Store.notes(ctx).filter { it != n })
+                                listTick++
+                            }
+                            .padding(6.dp))
+                    }
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -1046,13 +1068,13 @@ fun PensieveScreen() {
                                 Button(
                                     onClick = {
                                         applyReport(ctx, rp)
-                                        notesTick++
+                                        listTick++
                                         val parts = mutableListOf<String>()
                                         if (rp.tasks.isNotEmpty()) parts.add("заклятий: ${rp.tasks.size}")
                                         if (rp.purchases.isNotEmpty()) parts.add("покупок: ${rp.purchases.size}")
                                         if (rp.notes.isNotEmpty()) parts.add("заметок: ${rp.notes.size}")
                                         if (rp.memories.isNotEmpty()) parts.add("мыслей: ${rp.memories.size}")
-                                        savedMsg = "Записано: " + parts.joinToString(", ") + ". Проверьте Дела дня и Хогсмид."
+                                        savedMsg = "Записано: " + parts.joinToString(", ")
                                     },
                                     colors = ButtonDefaults.buttonColors(containerColor = C.Emerald)
                                 ) { Text("Сохранить всё", color = Color.White, fontFamily = TitleFont) }
@@ -1068,7 +1090,6 @@ fun PensieveScreen() {
     }
 }
 
-// Картинка Омута: тихое золотое свечение по контуру, дышащее в такт воде.
 @Composable
 fun PensiveImage(resId: Int) {
     Box(Modifier.fillMaxWidth().height(230.dp).clip(RoundedCornerShape(20.dp))) {
@@ -1174,8 +1195,6 @@ fun HogsmeadeScreen() {
 
 // ---------- SNITCH OVERLAY ----------
 
-// Снитч — рисованная фигура: золотой шар с бликом и крыльями с оперением.
-// Крылья машут быстро, как у колибри. Картинка не используется.
 @Composable
 fun FlyingSnitch(flying: Boolean, calm: Boolean, folded: Boolean) {
     val t = rememberInfiniteTransition(label = "snitch")
@@ -1191,7 +1210,6 @@ fun FlyingSnitch(flying: Boolean, calm: Boolean, folded: Boolean) {
             val cx = w / 2; val cy = h / 2
             val r = w * 0.14f
 
-            // мягкое золотое свечение вокруг снитча
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(C.Gold.copy(alpha = (0.28f * shine).coerceIn(0f, 1f)), Color.Transparent),
@@ -1206,7 +1224,6 @@ fun FlyingSnitch(flying: Boolean, calm: Boolean, folded: Boolean) {
                 listOf(-1f, 1f).forEach { side ->
                     val ang = flap * side
                     rotate(ang, pivot = Offset(cx, cy)) {
-                        // три слоя перьев — внешние длиннее, всё серебристо-белое
                         val layers = listOf(0.46f to 0.085f, 0.38f to 0.07f, 0.28f to 0.055f)
                         layers.forEachIndexed { li, (len, thick) ->
                             val spread = (li - 1) * 14f * side
@@ -1230,7 +1247,6 @@ fun FlyingSnitch(flying: Boolean, calm: Boolean, folded: Boolean) {
                 }
             }
 
-            // золотой шар
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
@@ -1251,7 +1267,6 @@ fun FlyingSnitch(flying: Boolean, calm: Boolean, folded: Boolean) {
                 drawCircle(C.GoldDark.copy(alpha = 0.45f), radius = rr, center = Offset(cx, cy), style = Stroke(width = 1.dp.toPx()))
             }
 
-            // искры вокруг
             if (flying) {
                 repeat(7) { i ->
                     val ang = (i * 51f) * (Math.PI / 180.0).toFloat() + bob
@@ -1554,7 +1569,6 @@ fun RoomOverlay(onClose: () -> Unit) {
 fun SettingsOverlay(onClose: () -> Unit) {
     val ctx = LocalContext.current
     var key by remember { mutableStateOf(Store.yandexKey(ctx)) }
-    // Живое состояние обоев: чипы нажимаются, выбор сразу видно.
     var selWall by remember { mutableStateOf(Store.bgOverride(ctx)) }
     val bgNames = listOf("Авто", "Осень", "Зима", "Весна", "Лето")
 
@@ -1580,7 +1594,7 @@ fun SettingsOverlay(onClose: () -> Unit) {
                     }
                 }
                 Text("Яндекс ИИ (необязательно)", color = C.Paper, fontSize = 14.sp, fontFamily = TitleFont)
-                Text("Формат: folderId|ApiKey — без пробелов. Без ключа Омут работает полностью офлайн.", color = C.Silver, fontSize = 12.sp, fontFamily = TitleFont)
+                Text("Формат: folderId|ApiKey — без пробелов. С ключом Омут и Дементор разносят мысли нейросетью, без ключа — Книга заклинаний офлайн.", color = C.Silver, fontSize = 12.sp, fontFamily = TitleFont)
                 OutlinedTextField(
                     value = key, onValueChange = { key = it },
                     label = { Text("folderId|ApiKey", color = C.Muted) }, modifier = Modifier.fillMaxWidth(), singleLine = true,
