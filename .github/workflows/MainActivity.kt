@@ -61,6 +61,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -180,6 +181,7 @@ fun Root(startTab: Int) {
     var showSnitch by rememberSaveable { mutableStateOf(false) }
     var showRoom by rememberSaveable { mutableStateOf(false) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    var settingsTick by remember { mutableIntStateOf(0) }
 
     // Кнопка «назад»: сначала закрывает оверлей, потом возвращает на «Сегодня»,
     // и только с «Сегодня» выходит из приложения.
@@ -187,7 +189,7 @@ fun Root(startTab: Int) {
         when {
             showSnitch -> showSnitch = false
             showRoom -> showRoom = false
-            showSettings -> showSettings = false
+            showSettings -> { showSettings = false; settingsTick++ }
             tab != 0 -> tab = 0
         }
     }
@@ -200,7 +202,8 @@ fun Root(startTab: Int) {
                         onSnitch = { showSnitch = true },
                         onRoom = { showRoom = true },
                         onSettings = { showSettings = true },
-                        goTo = { tab = it }
+                        goTo = { tab = it },
+                        settingsTick = settingsTick
                     )
                     1 -> TasksScreen()
                     2 -> PensieveScreen()
@@ -212,7 +215,7 @@ fun Root(startTab: Int) {
     }
     if (showSnitch) SnitchOverlay(onClose = { showSnitch = false })
     if (showRoom) RoomOverlay(onClose = { showRoom = false })
-    if (showSettings) SettingsOverlay(onClose = { showSettings = false })
+    if (showSettings) SettingsOverlay(onClose = { showSettings = false; settingsTick++ })
 }
 
 @Composable
@@ -468,11 +471,10 @@ fun MiniChalice(liquid: Color, glow: Float) {
 // ---------- TODAY ----------
 
 @Composable
-fun TodayScreen(onSnitch: () -> Unit, onRoom: () -> Unit, onSettings: () -> Unit, goTo: (Int) -> Unit) {
+fun TodayScreen(onSnitch: () -> Unit, onRoom: () -> Unit, onSettings: () -> Unit, goTo: (Int) -> Unit, settingsTick: Int = 0) {
     val ctx = LocalContext.current
     LaunchedEffect(Unit) { Store.carryOver(ctx) }
     var tasks by remember { mutableStateOf(Store.tasks(ctx).toMutableList()) }
-    // Перечитываем хранилище при каждом возврате на вкладку — свежие задачи из Омута видны сразу.
     var refreshKey by remember { mutableIntStateOf(0) }
     LaunchedEffect(refreshKey) { tasks = Store.tasks(ctx).toMutableList() }
     var energy by remember { mutableIntStateOf(Store.energy(ctx)) }
@@ -489,7 +491,8 @@ fun TodayScreen(onSnitch: () -> Unit, onRoom: () -> Unit, onSettings: () -> Unit
     val dowStr = SimpleDateFormat("EEEE", Locale("ru")).format(cal.time)
 
     Box(Modifier.fillMaxSize()) {
-        Wallpaper(ctx)
+        // Обои перечитываются после закрытия настроек — выбор обоев теперь сразу виден.
+        key(settingsTick) { Wallpaper(ctx) }
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).statusBarsPadding().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -613,7 +616,7 @@ fun RewardDialog(onClose: () -> Unit) {
                             Text("— ${q.by}", color = C.GoldDark, fontSize = 12.sp, fontFamily = TitleFont)
                         }
                         1, 3 -> {
-                            Text("Новый патронus: ${pat?.name ?: "..."}", color = C.GoldLight, fontSize = 16.sp, fontFamily = TitleFont)
+                            Text("Новый патронус: ${pat?.name ?: "..."}", color = C.GoldLight, fontSize = 16.sp, fontFamily = TitleFont)
                             Spacer(Modifier.height(6.dp))
                             Text(pat?.fact ?: "", color = C.Paper.copy(alpha = 0.85f), fontSize = 14.sp, fontFamily = TitleFont)
                         }
@@ -644,7 +647,6 @@ fun TasksScreen() {
     var repDaily by remember { mutableStateOf(false) }
     var repDays by remember { mutableStateOf(setOf<Int>()) }
     var showReward by remember { mutableStateOf(false) }
-    // Перечитываем при каждом входе на экран — новые заклятия из Омута видны сразу.
     LaunchedEffect(Unit) { tasks = Store.tasks(ctx) }
 
     fun save(list: List<Task>) { Store.saveTasks(ctx, list); tasks = list.toMutableList() }
@@ -914,6 +916,10 @@ fun PensieveScreen() {
     var input by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var report by remember { mutableStateOf<Parser.Parsed?>(null) }
+    // Заметки перечитываются при каждом входе на экран.
+    var notesTick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(notesTick) { }
+    val notes = remember(notesTick) { Store.notes(ctx) }
     val scope = rememberCoroutineScope()
     val voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
         if (res.resultCode == Activity.RESULT_OK) {
@@ -987,6 +993,16 @@ fun PensieveScreen() {
                     Text("✦  $m", color = C.Silver, fontSize = 13.sp, fontFamily = TitleFont, modifier = Modifier.padding(vertical = 2.dp))
                 }
             }
+
+            // Заметки: то, что не стало делом. Раньше они были видны только здесь, в отчёте.
+            if (notes.isNotEmpty()) {
+                Spacer(Modifier.height(4.dp))
+                Text("Заметки", color = C.GoldDark, fontSize = 14.sp, fontFamily = TitleFont)
+                Text("Сохранены с мыслями — просто текст, без дел.", color = C.Muted, fontSize = 11.sp, fontFamily = TitleFont)
+                notes.reversed().take(10).forEach { n ->
+                    Text("✎  $n", color = C.Silver, fontSize = 13.sp, fontFamily = TitleFont, modifier = Modifier.padding(vertical = 2.dp))
+                }
+            }
             Spacer(Modifier.height(10.dp))
         }
         report?.let { rp ->
@@ -1030,6 +1046,7 @@ fun PensieveScreen() {
                                 Button(
                                     onClick = {
                                         applyReport(ctx, rp)
+                                        notesTick++
                                         val parts = mutableListOf<String>()
                                         if (rp.tasks.isNotEmpty()) parts.add("заклятий: ${rp.tasks.size}")
                                         if (rp.purchases.isNotEmpty()) parts.add("покупок: ${rp.purchases.size}")
@@ -1052,7 +1069,6 @@ fun PensieveScreen() {
 }
 
 // Картинка Омута: тихое золотое свечение по контуру, дышащее в такт воде.
-// Блуждающих линий больше нет — только мягкий пульс света.
 @Composable
 fun PensiveImage(resId: Int) {
     Box(Modifier.fillMaxWidth().height(230.dp).clip(RoundedCornerShape(20.dp))) {
@@ -1158,7 +1174,7 @@ fun HogsmeadeScreen() {
 
 // ---------- SNITCH OVERLAY ----------
 
-// Снитч — рисованная фигура: золотой шар с бликом и двумя крыльями с оперением.
+// Снитч — рисованная фигура: золотой шар с бликом и крыльями с оперением.
 // Крылья машут быстро, как у колибри. Картинка не используется.
 @Composable
 fun FlyingSnitch(flying: Boolean, calm: Boolean, folded: Boolean) {
@@ -1230,7 +1246,6 @@ fun FlyingSnitch(flying: Boolean, calm: Boolean, folded: Boolean) {
             )
             drawCircle(Color(0xFFB8892E), radius = r, center = Offset(cx, cy), style = Stroke(width = 2.5.dp.toPx()))
             drawCircle(C.GoldLight.copy(alpha = (shine * 0.85f).coerceIn(0f, 1f)), radius = r * 0.34f, center = Offset(cx - r * 0.3f, cy - r * 0.32f))
-            // резной орнамент — тонкие дуги по шару
             for (i in 0..2) {
                 val rr = r * (0.45f + i * 0.22f)
                 drawCircle(C.GoldDark.copy(alpha = 0.45f), radius = rr, center = Offset(cx, cy), style = Stroke(width = 1.dp.toPx()))
@@ -1539,6 +1554,8 @@ fun RoomOverlay(onClose: () -> Unit) {
 fun SettingsOverlay(onClose: () -> Unit) {
     val ctx = LocalContext.current
     var key by remember { mutableStateOf(Store.yandexKey(ctx)) }
+    // Живое состояние обоев: чипы нажимаются, выбор сразу видно.
+    var selWall by remember { mutableStateOf(Store.bgOverride(ctx)) }
     val bgNames = listOf("Авто", "Осень", "Зима", "Весна", "Лето")
 
     BackHandler { onClose() }
@@ -1556,17 +1573,10 @@ fun SettingsOverlay(onClose: () -> Unit) {
                 Text("Сезонные обои", color = C.Paper, fontSize = 14.sp, fontFamily = TitleFont)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     bgNames.forEachIndexed { i, n ->
-                        val sel = Store.bgOverride(ctx) == i
-                        Text(
-                            n, fontSize = 12.sp, fontFamily = TitleFont,
-                            color = if (sel) C.DeepBlue else C.GoldLight,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(if (sel) C.Gold else Color.Transparent)
-                                .border(1.dp, C.Gold.copy(alpha = 0.5f), RoundedCornerShape(50))
-                                .clickable { Store.setBgOverride(ctx, i) }
-                                .padding(horizontal = 10.dp, vertical = 6.dp)
-                        )
+                        Chip(n, selWall == i) {
+                            selWall = i
+                            Store.setBgOverride(ctx, i)
+                        }
                     }
                 }
                 Text("Яндекс ИИ (необязательно)", color = C.Paper, fontSize = 14.sp, fontFamily = TitleFont)
