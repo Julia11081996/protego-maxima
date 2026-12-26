@@ -79,8 +79,8 @@ jobs:
                   applicationId "com.protegimaxma.app2"
                   minSdk 26
                   targetSdk 34
-                  versionCode 17
-                  versionName "2.6"
+                  versionCode 18
+                  versionName "2.7"
               }
               buildFeatures {
                   compose true
@@ -88,7 +88,18 @@ jobs:
               composeOptions {
                   kotlinCompilerExtensionVersion '1.5.14'
               }
+              signingConfigs {
+                  debug {
+                      storeFile file('../keystore.jks')
+                      storePassword 'protego'
+                      keyAlias 'protego'
+                      keyPassword 'protego'
+                  }
+              }
               buildTypes {
+                  debug {
+                      signingConfig signingConfigs.debug
+                  }
                   release {
                       minifyEnabled false
                   }
@@ -127,6 +138,14 @@ jobs:
           echo "===== ПАКЕТ КОДА: $P ====="
           SRC="$APP/java/$(echo "$P" | tr '.' '/')"
           mkdir -p "$SRC"
+
+          # Постоянная подпись: кейстор берётся из репозитория, иначе создаётся один раз.
+          if [ -f keystore.jks ]; then
+            echo "===== ПОСТОЯННЫЙ КЕЙСТОР НАЙДЕН В РЕПОЗИТОРИИ ====="
+          else
+            keytool -genkeypair -v -keystore keystore.jks -alias protego -keyalg RSA -keysize 2048 -validity 10950 -storepass protego -keypass protego -dname "CN=Protego Maxima, OU=Protego, O=Protego, C=GB" >/dev/null 2>&1
+            echo "===== КЕЙСТОР СОЗДАН. СКАЧАЙТЕ АРТЕФАКТ ProtegoMaxima-keystore И ДОБАВЬТЕ ФАЙЛ В КОРЕНЬ РЕПОЗИТОРИЯ ====="
+          fi
 
           cat > /tmp/font.sh << 'EOF'
           URL="https://raw.githubusercontent.com/google/fonts/main/ofl/cormorantgaramond/CormorantGaramond%5Bwght%5D.ttf"
@@ -472,6 +491,27 @@ jobs:
 
           M="$SRC/MainActivity.kt"
           sed -i 's/Store.saveTasks(ctx, list); tasks = list }/Store.saveTasks(ctx, list.toMutableList()); tasks = list.toMutableList() }/' "$M"
+
+          # Ключ ИИ, вшитый в сборку (GitHub Secret PM_YANDEX_KEY) как значение по умолчанию.
+          PM_KEY="${{ secrets.PM_YANDEX_KEY }}"
+          cat > "$SRC/PmKey.kt" << EOF
+          package $P
+
+          object PmKey {
+              fun get(ctx: android.content.Context): String {
+                  val k = Store.yandexKey(ctx).trim()
+                  return if (k.isNotBlank()) k else DefaultKey.VALUE
+              }
+          }
+
+          object DefaultKey {
+              const val VALUE = "$PM_KEY"
+          }
+          EOF
+          sed -i 's/^          //' "$SRC/PmKey.kt"
+
+          # Патронус, Дементор и Настройки берут ключ через PmKey: сохранённый > вшитый.
+          sed -i 's|Store\.yandexKey(ctx)|PmKey.get(ctx)|g' "$SRC/Dementor.kt" "$SRC/Patronus.kt" "$SRC/MainActivity.kt"
 
           cat > "$SRC/Mimbulus.kt" << 'EOF'
           package com.protego.maxima
@@ -1035,6 +1075,12 @@ jobs:
         with:
           name: ProtegoMaxima-APK
           path: app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Upload keystore
+        uses: actions/upload-artifact@v4
+        with:
+          name: ProtegoMaxima-keystore
+          path: keystore.jks
 
       - name: Upload goblets
         uses: actions/upload-artifact@v4
