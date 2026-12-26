@@ -30,20 +30,31 @@ object Ai {
     }
 
     private fun askYandex(folder: String, apiKey: String, input: String): String {
-        return try {
-            val prompt = "Ты — парсер мыслей в приложении самопомощи. Разбей мысль на отдельные пункты. " +
-                    "Голосовые записи идут без запятых — разделяй по смыслу. " +
-                    "Для каждого пункта выбери категорию: task (дело), purchase (покупка), note (просто заметка без действия), " +
-                    "memory (воспоминание, идея, наблюдение). " +
-                    "Для task определи дату в формате YYYY-MM-DD: сегодня, завтра, послезавтра, день недели, «31 декабря» — " +
-                    "считай по текущей дате; если даты нет — пустая строка. " +
-                    "Для purchase убери слово «купить». Тексты пиши чисто, без «надо не забыть». " +
-                    "Ответ — строго JSON-массив без пояснений, вида " +
-                    "[{\"category\":\"task\",\"item\":\"текст\",\"date\":\"\"}]. Мысль: " + input
+        val prompt = "Ты — парсер мыслей в приложении самопомощи. Разбей мысль на отдельные пункты. " +
+                "Голосовые записи идут без запятых — разделяй по смыслу. " +
+                "Для каждого пункта выбери категорию: task (дело), purchase (покупка), note (просто заметка без действия), " +
+                "memory (воспоминание, идея, наблюдение). " +
+                "Для task определи дату в формате YYYY-MM-DD: сегодня, завтра, послезавтра, день недели, «31 декабря» — " +
+                "считай по текущей дате; если даты нет — пустая строка. " +
+                "Для purchase убери слово «купить». Тексты пиши чисто, без «надо не забыть». " +
+                "Ответ — строго JSON-массив без пояснений, вида " +
+                "[{\"category\":\"task\",\"item\":\"текст\",\"date\":\"\"}]. Мысль: " + input
+        val (answer, err) = tryYandex("gpt://$folder/yandexgpt-lite/latest", apiKey, prompt)
+        if (answer.isNotBlank()) return answer
+        // Ключ живёт в другом каталоге — Яндекс сам называет его, берём и повторяем.
+        if (err.contains("service account folder ID")) {
+            val fixed = Regex("service account folder ID '([a-zA-Z0-9]+)'").find(err)?.groupValues?.get(1) ?: ""
+            if (fixed.isNotEmpty() && fixed != folder) {
+                return tryYandex("gpt://$fixed/yandexgpt-lite/latest", apiKey, prompt).first
+            }
+        }
+        return ""
+    }
 
+    private fun tryYandex(modelUri: String, apiKey: String, prompt: String): Pair<String, String> {
+        return try {
             val body = JSONObject().apply {
-                // Правильный формат modelUri для YandexGPT API.
-                put("modelUri", "gpt://$folder/yandexgpt-lite/latest")
+                put("modelUri", modelUri)
                 put("completionOptions", JSONObject().put("temperature", 0.1).put("maxTokens", "2000"))
                 put("messages", JSONArray().put(JSONObject().put("role", "user").put("text", prompt)))
             }
@@ -59,13 +70,16 @@ object Ai {
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             val respText = stream?.bufferedReader()?.readText() ?: ""
-            if (code !in 200..299) return "" // отказ сети — уходим в офлайн-парсер
-            // Ответ YandexGPT: {"result":{"alternatives":[{"message":{"text":"..."}}]}}
-            val root = JSONObject(respText)
-            root.getJSONObject("result").getJSONArray("alternatives")
-                .getJSONObject(0).getJSONObject("message").getString("text")
+            if (code !in 200..299) {
+                "" to "HTTP $code · ${respText.take(600)}"
+            } else {
+                val text = JSONObject(respText).getJSONObject("result")
+                    .getJSONArray("alternatives").getJSONObject(0)
+                    .getJSONObject("message").getString("text")
+                text to ""
+            }
         } catch (e: Exception) {
-            ""
+            "" to ("сеть: " + (e.message ?: "недоступна"))
         }
     }
 
