@@ -93,6 +93,8 @@ import androidx.compose.ui.unit.sp
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -470,6 +472,9 @@ fun TodayScreen(onSnitch: () -> Unit, onRoom: () -> Unit, onSettings: () -> Unit
     val ctx = LocalContext.current
     LaunchedEffect(Unit) { Store.carryOver(ctx) }
     var tasks by remember { mutableStateOf(Store.tasks(ctx).toMutableList()) }
+    // Перечитываем хранилище при каждом возврате на вкладку — свежие задачи из Омута видны сразу.
+    var refreshKey by remember { mutableIntStateOf(0) }
+    LaunchedEffect(refreshKey) { tasks = Store.tasks(ctx).toMutableList() }
     var energy by remember { mutableIntStateOf(Store.energy(ctx)) }
     var showReward by remember { mutableStateOf(false) }
     val cal = Calendar.getInstance()
@@ -521,6 +526,7 @@ fun TodayScreen(onSnitch: () -> Unit, onRoom: () -> Unit, onSettings: () -> Unit
                                     list[i] = t.copy(done = true)
                                     Store.saveTasks(ctx, list)
                                     tasks = list
+                                    refreshKey++
                                     Store.bumpCounter(ctx, "done")
                                     Store.markDoneDay(ctx)
                                     if (Random.nextInt(100) < 35) showReward = true
@@ -607,7 +613,7 @@ fun RewardDialog(onClose: () -> Unit) {
                             Text("— ${q.by}", color = C.GoldDark, fontSize = 12.sp, fontFamily = TitleFont)
                         }
                         1, 3 -> {
-                            Text("Новый патронус: ${pat?.name ?: "..."}", color = C.GoldLight, fontSize = 16.sp, fontFamily = TitleFont)
+                            Text("Новый патронus: ${pat?.name ?: "..."}", color = C.GoldLight, fontSize = 16.sp, fontFamily = TitleFont)
                             Spacer(Modifier.height(6.dp))
                             Text(pat?.fact ?: "", color = C.Paper.copy(alpha = 0.85f), fontSize = 14.sp, fontFamily = TitleFont)
                         }
@@ -638,6 +644,8 @@ fun TasksScreen() {
     var repDaily by remember { mutableStateOf(false) }
     var repDays by remember { mutableStateOf(setOf<Int>()) }
     var showReward by remember { mutableStateOf(false) }
+    // Перечитываем при каждом входе на экран — новые заклятия из Омута видны сразу.
+    LaunchedEffect(Unit) { tasks = Store.tasks(ctx) }
 
     fun save(list: List<Task>) { Store.saveTasks(ctx, list); tasks = list.toMutableList() }
 
@@ -982,6 +990,7 @@ fun PensieveScreen() {
             Spacer(Modifier.height(10.dp))
         }
         report?.let { rp ->
+            var savedMsg by remember { mutableStateOf("") }
             Box(
                 Modifier.fillMaxSize().background(Color(0xD90B1526)),
                 contentAlignment = Alignment.Center
@@ -1016,12 +1025,24 @@ fun PensieveScreen() {
                             Text("Омут молчит. Попробуйте переформулировать.", color = C.Paper, fontSize = 14.sp, fontFamily = TitleFont)
                         }
                         Spacer(Modifier.height(8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(
-                                onClick = { applyReport(ctx, rp); report = null },
-                                colors = ButtonDefaults.buttonColors(containerColor = C.Emerald)
-                            ) { Text("Сохранить всё", color = Color.White, fontFamily = TitleFont) }
-                            OutlinedButton(onClick = { report = null }) { Text("Отмена", color = C.GoldLight, fontFamily = TitleFont) }
+                        if (savedMsg.isEmpty()) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    onClick = {
+                                        applyReport(ctx, rp)
+                                        val parts = mutableListOf<String>()
+                                        if (rp.tasks.isNotEmpty()) parts.add("заклятий: ${rp.tasks.size}")
+                                        if (rp.purchases.isNotEmpty()) parts.add("покупок: ${rp.purchases.size}")
+                                        if (rp.notes.isNotEmpty()) parts.add("заметок: ${rp.notes.size}")
+                                        if (rp.memories.isNotEmpty()) parts.add("мыслей: ${rp.memories.size}")
+                                        savedMsg = "Записано: " + parts.joinToString(", ") + ". Проверьте Дела дня и Хогсмид."
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = C.Emerald)
+                                ) { Text("Сохранить всё", color = Color.White, fontFamily = TitleFont) }
+                                OutlinedButton(onClick = { report = null }) { Text("Отмена", color = C.GoldLight, fontFamily = TitleFont) }
+                            }
+                        } else {
+                            Text(savedMsg, color = C.GoldLight, fontSize = 13.sp, fontFamily = TitleFont)
                         }
                     }
                 }
@@ -1030,8 +1051,8 @@ fun PensieveScreen() {
     }
 }
 
-// Картинка Омута с живой водой. Прозрачность бликов защищена от отрицательных значений —
-// она и вызывала первое падение.
+// Картинка Омута: тихое золотое свечение по контуру, дышащее в такт воде.
+// Блуждающих линий больше нет — только мягкий пульс света.
 @Composable
 fun PensiveImage(resId: Int) {
     Box(Modifier.fillMaxWidth().height(230.dp).clip(RoundedCornerShape(20.dp))) {
@@ -1040,22 +1061,22 @@ fun PensiveImage(resId: Int) {
             modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop
         )
         val t = rememberInfiniteTransition(label = "water")
-        val a by t.animateFloat(0.08f, 0.30f, infiniteRepeatable(tween(2400), RepeatMode.Reverse), label = "a")
-        val drift by t.animateFloat(-18f, 18f, infiniteRepeatable(tween(5200), RepeatMode.Reverse), label = "drift")
+        val glowA by t.animateFloat(0.05f, 0.18f, infiniteRepeatable(tween(3000), RepeatMode.Reverse), label = "glowA")
+        val glowR by t.animateFloat(0.35f, 0.55f, infiniteRepeatable(tween(3000), RepeatMode.Reverse), label = "glowR")
         Canvas(Modifier.fillMaxSize()) {
             val w = size.width; val h = size.height
-            repeat(3) { i ->
-                val alpha = (a - i * 0.03f).coerceIn(0f, 1f)
-                if (alpha > 0f) {
-                    val yy = h * (0.52f + i * 0.13f)
-                    drawLine(
-                        Color(0xFFBFE3FF).copy(alpha = alpha),
-                        Offset(w * 0.2f + drift * (i + 1) * 0.3f, yy),
-                        Offset(w * 0.8f - drift * (i + 1) * 0.3f, yy + 2f),
-                        strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round
-                    )
-                }
-            }
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color(0xFFD4A94E).copy(alpha = glowA),
+                        Color.Transparent
+                    ),
+                    center = Offset(w / 2f, h * 0.42f),
+                    radius = size.minDimension * glowR
+                ),
+                center = Offset(w / 2f, h * 0.42f),
+                radius = size.minDimension * glowR
+            )
         }
     }
 }
@@ -1137,66 +1158,102 @@ fun HogsmeadeScreen() {
 
 // ---------- SNITCH OVERLAY ----------
 
-// Настоящий снитч: картинка с порхающим покачиванием, как у колибри.
-// Покачивание сделано смещением (offset), а не отступом — отрицательные
-// значения теперь допустимы. Это и было второе падение.
+// Снитч — рисованная фигура: золотой шар с бликом и двумя крыльями с оперением.
+// Крылья машут быстро, как у колибри. Картинка не используется.
 @Composable
 fun FlyingSnitch(flying: Boolean, calm: Boolean, folded: Boolean) {
-    val ctx = LocalContext.current
-    val artId = ctx.resources.getIdentifier("snitch_art", "drawable", ctx.packageName)
     val t = rememberInfiniteTransition(label = "snitch")
-    val amp = if (flying) 34f else 6f
-    val flap by t.animateFloat(-amp, amp, infiniteRepeatable(tween(if (flying) 90 else 900, easing = LinearEasing), RepeatMode.Reverse), label = "flap")
-    val bob by t.animateFloat(if (flying) -9f else -2f, if (flying) 9f else 2f, infiniteRepeatable(tween(if (flying) 320 else 1900), RepeatMode.Reverse), label = "bob")
+    val amp = if (flying) 38f else 6f
+    val flap by t.animateFloat(-amp, amp, infiniteRepeatable(tween(if (flying) 85 else 900, easing = LinearEasing), RepeatMode.Reverse), label = "flap")
+    val bob by t.animateFloat(if (flying) -8f else -2f, if (flying) 8f else 2f, infiniteRepeatable(tween(if (flying) 320 else 1900), RepeatMode.Reverse), label = "bob")
     val shine by t.animateFloat(0.35f, 1f, infiniteRepeatable(tween(1200), RepeatMode.Reverse), label = "shine")
+    val flutter by t.animateFloat(0.55f, 1f, infiniteRepeatable(tween(if (flying) 170 else 1400), RepeatMode.Reverse), label = "flutter")
 
-    if (artId != 0) {
-        Box(Modifier.size(240.dp), contentAlignment = Alignment.Center) {
-            Image(
-                painterResource(artId), contentDescription = "Золотой снитч",
-                modifier = Modifier
-                    .fillMaxSize()
-                    .offset(y = (bob * 4).dp)
-                    .scale(if (flying) 1f + shine * 0.04f else 1f)
-                    .rotate(if (folded) 0f else flap * 0.12f),
-                contentScale = ContentScale.Fit
-            )
-            if (folded) {
-                Text("Крылышки сложены", color = C.Muted, fontSize = 12.sp, fontFamily = TitleFont)
-            }
-        }
-    } else {
-        Canvas(Modifier.size(240.dp)) {
+    Box(Modifier.size(260.dp), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(260.dp).offset(y = (bob * 4).dp)) {
             val w = size.width; val h = size.height
-            val cx = w / 2; val cy = h / 2 + bob
-            val r = w * 0.17f
+            val cx = w / 2; val cy = h / 2
+            val r = w * 0.14f
+
+            // мягкое золотое свечение вокруг снитча
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(C.Gold.copy(alpha = (0.28f * shine).coerceIn(0f, 1f)), Color.Transparent),
+                    center = Offset(cx, cy),
+                    radius = w * 0.32f
+                ),
+                center = Offset(cx, cy),
+                radius = w * 0.32f
+            )
+
             if (!folded) {
                 listOf(-1f, 1f).forEach { side ->
                     val ang = flap * side
                     rotate(ang, pivot = Offset(cx, cy)) {
-                        val path = Path()
-                        path.moveTo(cx, cy)
-                        path.cubicTo(
-                            cx + side * w * 0.10f, cy - w * 0.16f,
-                            cx + side * w * 0.32f, cy - w * 0.34f,
-                            cx + side * w * 0.46f, cy - w * 0.08f
-                        )
-                        path.cubicTo(
-                            cx + side * w * 0.30f, cy - w * 0.05f,
-                            cx + side * w * 0.13f, cy, cx, cy
-                        )
-                        drawPath(path, Color(0xFFE8E4D8).copy(alpha = (0.5f + shine * 0.45f).coerceIn(0f, 1f)))
-                        drawPath(path, C.Gold, style = Stroke(width = 2.dp.toPx()))
+                        // три слоя перьев — внешние длиннее, всё серебристо-белое
+                        val layers = listOf(0.46f to 0.085f, 0.38f to 0.07f, 0.28f to 0.055f)
+                        layers.forEachIndexed { li, (len, thick) ->
+                            val spread = (li - 1) * 14f * side
+                            val path = Path()
+                            path.moveTo(cx, cy)
+                            path.cubicTo(
+                                cx + side * w * 0.08f, cy - w * (0.10f + li * 0.012f),
+                                cx + side * w * (len * 0.65f), cy - w * (0.26f + li * 0.02f) + spread * 0.4f,
+                                cx + side * w * len, cy - w * (0.10f + li * 0.025f) + spread * 0.7f
+                            )
+                            path.cubicTo(
+                                cx + side * w * (len * 0.7f), cy - w * (0.03f + li * 0.01f),
+                                cx + side * w * 0.14f, cy - w * 0.005f,
+                                cx, cy
+                            )
+                            val featherAlpha = ((0.55f + flutter * 0.35f) * (1f - li * 0.18f)).coerceIn(0f, 1f)
+                            drawPath(path, Color(0xFFE8E4D8).copy(alpha = featherAlpha))
+                            drawPath(path, C.Gold.copy(alpha = 0.8f), style = Stroke(width = thick.dp.toPx()))
+                        }
                     }
                 }
             }
-            drawCircle(C.Gold, radius = r, center = Offset(cx, cy))
-            drawCircle(Color(0xFFB8892E), radius = r, center = Offset(cx, cy), style = Stroke(width = 3.dp.toPx()))
-            drawCircle(C.GoldLight.copy(alpha = (shine * 0.8f).coerceIn(0f, 1f)), radius = r * 0.5f, center = Offset(cx - r * 0.28f, cy - r * 0.28f))
+
+            // золотой шар
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        C.GoldLight.copy(alpha = (shine).coerceIn(0f, 1f)),
+                        C.Gold,
+                        Color(0xFF9A742A)
+                    ),
+                    center = Offset(cx - r * 0.3f, cy - r * 0.3f),
+                    radius = r * 1.6f
+                ),
+                radius = r,
+                center = Offset(cx, cy)
+            )
+            drawCircle(Color(0xFFB8892E), radius = r, center = Offset(cx, cy), style = Stroke(width = 2.5.dp.toPx()))
+            drawCircle(C.GoldLight.copy(alpha = (shine * 0.85f).coerceIn(0f, 1f)), radius = r * 0.34f, center = Offset(cx - r * 0.3f, cy - r * 0.32f))
+            // резной орнамент — тонкие дуги по шару
+            for (i in 0..2) {
+                val rr = r * (0.45f + i * 0.22f)
+                drawCircle(C.GoldDark.copy(alpha = 0.45f), radius = rr, center = Offset(cx, cy), style = Stroke(width = 1.dp.toPx()))
+            }
+
+            // искры вокруг
+            if (flying) {
+                repeat(7) { i ->
+                    val ang = (i * 51f) * (Math.PI / 180.0).toFloat() + bob
+                    val dist = w * (0.24f + (i % 3) * 0.05f) * flutter
+                    val sx = cx + cos(ang) * dist
+                    val sy = cy + sin(ang) * dist * 0.7f
+                    drawCircle(C.GoldLight.copy(alpha = (0.5f * flutter).coerceIn(0f, 1f)), radius = 2.dp.toPx(), center = Offset(sx, sy))
+                }
+            }
+
             if (folded) {
                 drawLine(C.GoldDark, Offset(cx - r * 0.9f, cy), Offset(cx - r * 0.4f, cy), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
                 drawLine(C.GoldDark, Offset(cx + r * 0.4f, cy), Offset(cx + r * 0.9f, cy), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
             }
+        }
+        if (folded) {
+            Text("Крылышки сложены", color = C.Muted, fontSize = 12.sp, fontFamily = TitleFont)
         }
     }
 }
