@@ -179,14 +179,16 @@ fun Root(startTab: Int) {
     var showSnitch by rememberSaveable { mutableStateOf(false) }
     var showRoom by rememberSaveable { mutableStateOf(false) }
     var showDementor by rememberSaveable { mutableStateOf(false) }
+    var showPatronus by rememberSaveable { mutableStateOf(false) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var settingsTick by remember { mutableIntStateOf(0) }
 
-    BackHandler(enabled = showSnitch || showRoom || showDementor || showSettings || tab != 0) {
+    BackHandler(enabled = showSnitch || showRoom || showDementor || showPatronus || showSettings || tab != 0) {
         when {
             showSnitch -> showSnitch = false
             showRoom -> showRoom = false
             showDementor -> showDementor = false
+            showPatronus -> showPatronus = false
             showSettings -> { showSettings = false; settingsTick++ }
             tab != 0 -> tab = 0
         }
@@ -200,6 +202,7 @@ fun Root(startTab: Int) {
                         onSnitch = { showSnitch = true },
                         onRoom = { showRoom = true },
                         onDementor = { showDementor = true },
+                        onPatronus = { showPatronus = true },
                         onSettings = { showSettings = true },
                         goTo = { tab = it },
                         settingsTick = settingsTick
@@ -221,6 +224,7 @@ fun Root(startTab: Int) {
             onWin = { Store.bumpCounter(rootCtx, "dementor_win") }
         )
     }
+    if (showPatronus) PatronusOverlay(onClose = { showPatronus = false })
     if (showSettings) SettingsOverlay(onClose = { showSettings = false; settingsTick++ })
 }
 
@@ -476,7 +480,7 @@ fun MiniChalice(liquid: Color, glow: Float) {
 // ---------- TODAY ----------
 
 @Composable
-fun TodayScreen(onSnitch: () -> Unit, onRoom: () -> Unit, onDementor: () -> Unit, onSettings: () -> Unit, goTo: (Int) -> Unit, settingsTick: Int = 0) {
+fun TodayScreen(onSnitch: () -> Unit, onRoom: () -> Unit, onDementor: () -> Unit, onPatronus: () -> Unit, onSettings: () -> Unit, goTo: (Int) -> Unit, settingsTick: Int = 0) {
     val ctx = LocalContext.current
     LaunchedEffect(Unit) { Store.carryOver(ctx) }
     var tasks by remember { mutableStateOf(Store.tasks(ctx).toMutableList()) }
@@ -565,6 +569,7 @@ fun TodayScreen(onSnitch: () -> Unit, onRoom: () -> Unit, onDementor: () -> Unit
                 SmallGate("🐉 Дыхание дракона", Modifier.weight(1f), tint = C.Bordeaux) { onRoom() }
                 SmallGate("⚔ Битва с Дементором", Modifier.weight(1f), tint = Color(0xFF3A3350)) { onDementor() }
             }
+            SmallGate("🦌 Экспекто Патронум", Modifier.fillMaxWidth(), tint = Color(0xFF16324F)) { onPatronus() }
 
             Spacer(Modifier.height(6.dp))
         }
@@ -1594,10 +1599,10 @@ fun SettingsOverlay(onClose: () -> Unit) {
                     }
                 }
                 Text("Яндекс ИИ (необязательно)", color = C.Paper, fontSize = 14.sp, fontFamily = TitleFont)
-                Text("Формат: folderId|ApiKey — без пробелов. С ключом Омут и Дементор разносят мысли нейросетью, без ключа — Книга заклинаний офлайн.", color = C.Silver, fontSize = 12.sp, fontFamily = TitleFont)
+                Text("Формат: ApiKey или folderId|ApiKey — без пробелов. С ключом Омут, Дементор и Патронус разносят мысли нейросетью, без ключа — Книга заклинаний офлайн.", color = C.Silver, fontSize = 12.sp, fontFamily = TitleFont)
                 OutlinedTextField(
                     value = key, onValueChange = { key = it },
-                    label = { Text("folderId|ApiKey", color = C.Muted) }, modifier = Modifier.fillMaxWidth(), singleLine = true,
+                    label = { Text("ApiKey или folderId|ApiKey", color = C.Muted) }, modifier = Modifier.fillMaxWidth(), singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = C.Paper, unfocusedTextColor = C.Paper,
                         focusedBorderColor = C.Gold, unfocusedBorderColor = C.Gold.copy(alpha = 0.4f)
