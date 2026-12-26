@@ -99,6 +99,13 @@ object DementorBreaker {
             "Провести щёткой по зубам десять секунд.",
             "Дочистить, пока щётка во рту."
         ),
+        listOf("курсов", "работ", "задач", "проект", "учеб", "сесть за") to listOf(
+            "Открыть файл курсовой. Только открыть и посмотреть.",
+            "Перечитать название и последний абзац.",
+            "Найти одно место, которое легко поправить.",
+            "Поправить его. Одно.",
+            "Если пошло — продолжить, если нет — всё равно молодцы."
+        ),
         listOf("еда", "поесть", "готовить", "поужинать", "позавтракать") to listOf(
             "Открыть холодильник. Просто посмотреть.",
             "Выбрать что-то одно. Хоть что-то.",
@@ -119,13 +126,6 @@ object DementorBreaker {
             "Взять один предмет.",
             "Помыть его.",
             "Продолжать, пока не станет скучно. Или пока не закончится."
-        ),
-        listOf("работа", "начать", "делать", "задач", "проект") to listOf(
-            "Открыть нужное место — файл, приложение, тетрадь.",
-            "Посмотреть на первую строчку. Ничего не делать.",
-            "Написать или сделать одну маленькую вещь.",
-            "Ещё одну маленькую вещь.",
-            "Остановиться, когда почувствуете опору."
         )
     )
 
@@ -133,7 +133,7 @@ object DementorBreaker {
         "Сделать один медленный выдох.",
         "Коснуться того, о чём идёт речь. Только коснуться.",
         "Дать себе первые тридцать секунд. Больше не надо.",
-        "Продолжать, пока легко.",
+        "Продолжить, пока легко.",
         "Закончить и отойти с чистой совестью."
     )
 
@@ -153,20 +153,28 @@ object DementorBreaker {
         return fallback
     }
 
+    // Ключ в приложении живёт просто как ApiKey; формат folderId|ApiKey тоже поддержим.
+    private fun parseKey(raw: String): Pair<String, String> {
+        val t = raw.trim()
+        if (t.contains("|")) {
+            val parts = t.split("|", limit = 2).map { it.trim() }
+            return parts[0] to parts[1]
+        }
+        return "" to t
+    }
+
     // Умный разбор: с ключом Яндекс ИИ — нейросеть, без — шаблоны.
     suspend fun breakdown(ctx: Context, input: String): List<String> = coroutineScope {
-        val raw = Store.yandexKey(ctx)
-        val parts = raw.split("|", limit = 2).map { it.trim() }
-        val folder = parts.getOrNull(0) ?: ""
-        val apiKey = parts.getOrNull(1) ?: ""
-        if (folder.isNotEmpty() && apiKey.isNotEmpty()) {
+        val (folder, apiKey) = parseKey(Store.yandexKey(ctx))
+        if (apiKey.isNotEmpty()) {
+            val modelUri = if (folder.isNotEmpty()) "gpt://$folder/yandexgpt-lite/latest" else "yandexgpt"
             val prompt = "Ты — мягкий помощник человека с параличом действий при СДВГ. " +
                     "Разбей сказанное на 3-6 микрошагов, которые реально можно сделать, даже если совсем нет сил. " +
                     "Каждый шаг — одна короткая фраза в повелительном наклонении, максимум восемь слов, " +
                     "начинай с чего-то почти невозможного по масштабу («сесть», «взять», «открыть»). " +
                     "Без ободрения, без вопросов, без вступлений. " +
                     "Ответ — строго JSON-массив строк без пояснений, вида [\"шаг 1\",\"шаг 2\"]. Мысль: " + input
-            val answer = withContext(Dispatchers.IO) { askYandex(folder, apiKey, prompt) }
+            val answer = withContext(Dispatchers.IO) { askYandex(modelUri, apiKey, prompt) }
             val parsed = parseSteps(answer)
             if (parsed.isNotEmpty()) return@coroutineScope parsed
         }
@@ -175,26 +183,24 @@ object DementorBreaker {
 
     // Раздробить шаг на ещё более мелкие осколки.
     suspend fun crush(ctx: Context, step: String): List<String> = coroutineScope {
-        val raw = Store.yandexKey(ctx)
-        val parts = raw.split("|", limit = 2).map { it.trim() }
-        val folder = parts.getOrNull(0) ?: ""
-        val apiKey = parts.getOrNull(1) ?: ""
-        if (folder.isNotEmpty() && apiKey.isNotEmpty()) {
+        val (folder, apiKey) = parseKey(Store.yandexKey(ctx))
+        if (apiKey.isNotEmpty()) {
+            val modelUri = if (folder.isNotEmpty()) "gpt://$folder/yandexgpt-lite/latest" else "yandexgpt"
             val prompt = "Человек с параличом действий не может сделать шаг. Раздроби его " +
                     "на 3-4 ещё более мелких подшага — каждый настолько мал, что почти невозможно НЕ сделать его. " +
                     "Тот же стиль: повелительное наклонение, до восьми слов, начинать с «посмотреть», «коснуться», «приблизить руку». " +
                     "Ответ — строго JSON-массив строк без пояснений, вида [\"шаг 1\",\"шаг 2\"]. Шаг: " + step
-            val answer = withContext(Dispatchers.IO) { askYandex(folder, apiKey, prompt) }
+            val answer = withContext(Dispatchers.IO) { askYandex(modelUri, apiKey, prompt) }
             val parsed = parseSteps(answer)
             if (parsed.isNotEmpty()) return@coroutineScope parsed
         }
         crushFallback
     }
 
-    private fun askYandex(folder: String, apiKey: String, prompt: String): String {
+    private fun askYandex(modelUri: String, apiKey: String, prompt: String): String {
         return try {
             val body = JSONObject().apply {
-                put("modelUri", "gpt://$folder/yandexgpt-lite/latest")
+                put("modelUri", modelUri)
                 put("completionOptions", JSONObject().put("temperature", 0.3).put("maxTokens", "1000"))
                 put("messages", JSONArray().put(JSONObject().put("role", "user").put("text", prompt)))
             }
@@ -260,6 +266,7 @@ fun DementorOverlay(onClose: () -> Unit, onWin: () -> Unit) {
     var typed by remember { mutableIntStateOf(0) }
     var phase by remember { mutableIntStateOf(0) } // 0 вход, 1 бой, 2 победа, 3 отступление
     var busy by remember { mutableStateOf(false) }
+    var aiUsed by remember { mutableStateOf(false) } // кто писал строки: нейросеть или шаблон
 
     BackHandler { onClose() }
 
@@ -364,7 +371,7 @@ fun DementorOverlay(onClose: () -> Unit, onWin: () -> Unit) {
                         OutlinedTextField(
                             value = thought, onValueChange = { thought = it },
                             modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Например: не могу встать и пойти в душ", color = C.Muted) },
+                            label = { Text("Например: не могу сесть за курсовую", color = C.Muted) },
                             minLines = 2,
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedTextColor = C.Paper, unfocusedTextColor = C.Paper,
@@ -377,6 +384,7 @@ fun DementorOverlay(onClose: () -> Unit, onWin: () -> Unit) {
                                     busy = true
                                     scope.launch(Dispatchers.IO) {
                                         val s = DementorBreaker.breakdown(ctx, thought.trim())
+                                        val isAi = s != DementorBreaker.offlineSteps(thought.trim())
                                         withContext(Dispatchers.Main) {
                                             steps = s
                                             current = 0
@@ -385,6 +393,7 @@ fun DementorOverlay(onClose: () -> Unit, onWin: () -> Unit) {
                                             skipStreak = 0
                                             editing = false
                                             adding = false
+                                            aiUsed = isAi
                                             phase = 1
                                             busy = false
                                         }
@@ -581,10 +590,17 @@ fun DementorOverlay(onClose: () -> Unit, onWin: () -> Unit) {
                                 }
                             }
                         }
-                        Text(
-                            "Сделано шагов: ${doneSet.size} из ${steps.size}. Дементор отступает.",
-                            color = C.Silver, fontSize = 12.sp, fontFamily = TitleFont
-                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                if (aiUsed) "чернила нейросети" else "чернила офлайн-шаблона",
+                                color = if (aiUsed) C.Emerald else C.Muted,
+                                fontSize = 11.sp, fontFamily = TitleFont, fontStyle = FontStyle.Italic
+                            )
+                            Text(
+                                "Сделано: ${doneSet.size} из ${steps.size}",
+                                color = C.Silver, fontSize = 11.sp, fontFamily = TitleFont
+                            )
+                        }
                     }
 
                     2 -> {
