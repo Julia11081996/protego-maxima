@@ -24,6 +24,8 @@ jobs:
           echo "/opt/gradle-8.9/bin" >> $GITHUB_PATH
 
       - name: Create project
+        env:
+          PM_KEY: ${{ secrets.PM_YANDEX_KEY }}
         run: |
           pip3 install pillow --quiet 2>/dev/null || echo "PILLOW НЕ УСТАНОВИЛСЯ"
 
@@ -492,8 +494,7 @@ jobs:
           M="$SRC/MainActivity.kt"
           sed -i 's/Store.saveTasks(ctx, list); tasks = list }/Store.saveTasks(ctx, list.toMutableList()); tasks = list.toMutableList() }/' "$M"
 
-          # Ключ ИИ, вшитый в сборку (GitHub Secret PM_YANDEX_KEY) как значение по умолчанию.
-          PM_KEY="${{ secrets.PM_YANDEX_KEY }}"
+          # Ключ ИИ из секрета PM_YANDEX_KEY вшивается в APK как значение по умолчанию.
           cat > "$SRC/PmKey.kt" << EOF
           package $P
 
