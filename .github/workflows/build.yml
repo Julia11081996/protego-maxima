@@ -471,7 +471,7 @@ jobs:
           done
 
           M="$SRC/MainActivity.kt"
-          sed -i 's/Store.saveTasks(ctx, list); tasks = list }/Store.saveTasks(ctx, list.toMutableList()); tasks = list }/' "$M"
+          sed -i 's/Store.saveTasks(ctx, list); tasks = list }/Store.saveTasks(ctx, list.toMutableList()); tasks = list.toMutableList() }/' "$M"
 
           cat > "$SRC/Mimbulus.kt" << 'EOF'
           package com.protego.maxima
