@@ -133,7 +133,7 @@ jobs:
           curl -sL --max-time 60 -o "app/src/main/res/font/cormorant_garamond.ttf" "$URL"
           SIZE=$(stat -c%s "app/src/main/res/font/cormorant_garamond.ttf" 2>/dev/null || echo 0)
           if [ "$SIZE" -gt 10000 ]; then
-            sed -i 's|/\*PM_FONT\*/ FontFamily.Serif|FontFamily(Font(R.font.cormorant_garamond, weight = FontWeight.Light, variationSettings = FontVariation.Settings(FontVariation.weight(300))), Font(R.font.cormorant_garamond, weight = FontWeight.Normal, variationSettings = FontVariation.Settings(FontVariation.weight(400))), Font(R.font.cormorant_garamond, weight = FontWeight.SemiBold, variationSettings = FontVariation.Settings(FontVariation.weight(600))))|' .github/workflows/MainActivity.kt
+            sed -i 's|/\*PM_FONT\*/ FontFamily.Serif|FontFamily(Font(R.font.cormorant_garamond, weight = FontWeight.Light), Font(R.font.cormorant_garamond, weight = FontWeight.Normal), Font(R.font.cormorant_garamond, weight = FontWeight.SemiBold))|' .github/workflows/MainActivity.kt
             echo "===== ШРИФТ CORMORANT ВШИТ ($SIZE байт) ====="
           else
             rm -f app/src/main/res/font/cormorant_garamond.ttf
@@ -249,18 +249,13 @@ jobs:
               d.line([(306, base_y - 156), (318, base_y - 210 - droop // 2)], fill=stem, width=7)
               def bud_at(x, y, r):
                   d.ellipse([x - r, y - r, x + r, y + r], fill=bud, outline=bud_hi, width=3)
-                  for k in range(8):
-                      ang = k * 0.785
-                      px = x + int(r * 0.55 * (1 if k % 2 else -1))
-                      py = y - int(r * 0.5) + (6 if k % 3 == 0 else 0)
-                      d.point((px + int(r * 0.4 * (1 if k % 2 else -1)), py), fill=bud_hi)
               bud_at(256, base_y - 250 - (60 - droop), 34)
               bud_at(196, base_y - 205 - droop // 2, 24)
               bud_at(318, base_y - 224 - droop // 2, 26)
               bud_at(256, base_y - 190, 22)
               if level >= 3:
+                  import random
                   for _ in range(24):
-                      import random
                       x = random.randint(170, 340)
                       y = random.randint(120, 300)
                       r = random.choice((2, 3, 4))
@@ -476,7 +471,7 @@ jobs:
           done
 
           M="$SRC/MainActivity.kt"
-          awk 'BEGIN{s=0} /^package/ && s==0 {print; print ""; print "import kotlin.math.min"; print "import androidx.compose.material3.OutlinedTextFieldDefaults"; s=1; next} {print}' "$M" > "$M.tmp" && mv "$M.tmp" "$M"
+          sed -i 's/Store.saveTasks(ctx, list); tasks = list }/Store.saveTasks(ctx, list.toMutableList()); tasks = list }/' "$M"
 
           cat > "$SRC/Mimbulus.kt" << 'EOF'
           package com.protego.maxima
@@ -487,6 +482,7 @@ jobs:
           import androidx.compose.animation.core.tween
           import androidx.compose.foundation.Canvas
           import androidx.compose.foundation.Image
+          import androidx.compose.foundation.background
           import androidx.compose.foundation.border
           import androidx.compose.foundation.clickable
           import androidx.compose.foundation.layout.Box
@@ -687,6 +683,8 @@ jobs:
           import androidx.compose.ui.Modifier
           import androidx.compose.ui.graphics.Color
           import androidx.compose.ui.unit.sp
+          import java.text.SimpleDateFormat
+          import java.util.Locale
 
           class VoiceCaptureActivity : ComponentActivity() {
               override fun onCreate(savedInstanceState: Bundle?) {
