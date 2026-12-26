@@ -73,7 +73,7 @@ import kotlin.random.Random
 // Инструмент против самобичевания. Вы пишете жестокую мысль о себе —
 // экран вспыхивает светом, мысль зачёркивается, и буква за буквой
 // проявляется тёплый ответ чернилами Патронуса. Пишет нейросеть,
-// без сети — запасные «чернила памяти».
+// без сети — запасные «чернила памяти». Показывает причину офлайна.
 object PatronusSpell {
 
     // Ключ в приложении хранится как ApiKey; формат folderId|ApiKey тоже поддержим.
@@ -95,12 +95,12 @@ object PatronusSpell {
 
     private val offlineWork = listOf(
         "Способность сесть и работать пропадает не от лени — от того, сколько всего вы уже держите на себе. Один абзац в день — это движение. С вами всё в порядке.",
-        "Вы не странное говно. Вы человек, который день за днём тянет то, что не всякий вытянет, и всё ещё злится на себя за усталость. Это говорит о вас лучше всякой курсовой.",
+        "Вы не то, что о вас говорит усталость. Вы человек, который день за днём тянет то, что не всякий вытянет. Это говорит о вас лучше всякой курсовой.",
         "Курсовая — это не мерило вашей ценности. Она допишется. А вы уже давно кто-то, кого стоит беречь."
     )
 
     private val offlineGeneral = listOf(
-        "Тот голос, что назвал вас таким, не знает всей правды о вас. Правда в том, что вы здесь, вы держитесь и сегодня это уже немало. С вами всё в порядке.",
+        "Тот голос, что назвал вас так, не знает всей правды о вас. Правда в том, что вы здесь, вы держитесь и сегодня это уже немало. С вами всё в порядке.",
         "Штрафовать себя за человеческое — старая, но не обязательная привычка. Вы имеете право на усталость, на паузу и на доброту к себе.",
         "Вы не проблема, которую надо чинить. Вы человек, которому нужно чуть больше поддержки, чем он себе даёт. С этого сегодня и начнём."
     )
@@ -116,26 +116,28 @@ object PatronusSpell {
         }
     }
 
-    // Заклинание: возвращает (ответ, писал ли нейросеть).
-    suspend fun cast(ctx: Context, input: String): Pair<String, Boolean> = coroutineScope {
-        val (folder, apiKey) = parseKey(Store.yandexKey(ctx))
-        if (apiKey.isNotEmpty()) {
-            val modelUri = if (folder.isNotEmpty()) "gpt://$folder/yandexgpt-lite/latest" else "yandexgpt"
-            val prompt = "Ты — Патронус человека с СДВГ: его собственная тёплая сила. " +
-                    "Он написал о себе жестокую мысль. Перепиши её правдиво и тепло: " +
-                    "сначала признай, как это тяжело и сколько сил это требует, потом напомни правду о нём — " +
-                    "конкретную, живую, без шаблонного коучинга, без советов и без инструкций. " +
-                    "2-3 коротких предложения, не больше 45 слов, по-русски, обращение на «вы». " +
-                    "Никаких кавычек и пояснений — только сам текст. Его мысль: " + input
-            val answer = withContext(Dispatchers.IO) { askYandex(modelUri, apiKey, prompt) }
-            if (answer.isNotBlank()) {
-                return@coroutineScope Parser.capFirst(answer.trim()) to true
-            }
-        }
-        offlineReply(input) to false
+    // Заклинание: (ответ, писал ли нейросеть, причина если нет).
+    suspend fun cast(ctx: Context, input: String): Triple<String, Boolean, String> {
+        val raw = Store.yandexKey(ctx).trim()
+        if (raw.isBlank()) return offlineReply(input) to false to "ключ не найден в настройках"
+        val (folder, apiKey) = parseKey(raw)
+        if (apiKey.isBlank()) return offlineReply(input) to false to "ключ пустой"
+        val modelUri = if (folder.isNotEmpty()) "gpt://$folder/yandexgpt-lite/latest" else "yandexgpt"
+        val prompt = "Ты — Патронус человека с СДВГ: его собственная тёплая сила. " +
+                "Он написал о себе жестокую мысль. Перепиши её правдиво и тепло: " +
+                "сначала признай, как это тяжело и сколько сил это требует, потом напомни правду о нём — " +
+                "конкретную, живую, без шаблонного коучинга, без советов и без инструкций. " +
+                "2-3 коротких предложения, не больше 45 слов, по-русски, обращение на «вы». " +
+                "Никаких кавычек и пояснений — только сам текст. Его мысль: " + input
+        val (answer, err) = withContext(Dispatchers.IO) { askYandex(modelUri, apiKey, prompt) }
+        if (answer.isNotBlank()) return Parser.capFirst(answer.trim()) to true to ""
+        if (err.isNotBlank()) return offlineReply(input) to false to err
+        return offlineReply(input) to false to "нейросеть ответила пустотой"
     }
 
-    private fun askYandex(modelUri: String, apiKey: String, prompt: String): String {
+    // Возвращает (текст, причина ошибки: пустая строка = всё хорошо).
+    private fun askYandex(modelUri: String, apiKey: String, prompt: String): Pair<String, String> {
+        var respText = ""
         return try {
             val body = JSONObject().apply {
                 put("modelUri", modelUri)
@@ -153,12 +155,17 @@ object PatronusSpell {
             conn.outputStream.use { it.write(body.toString().toByteArray()) }
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            val respText = stream?.bufferedReader()?.readText() ?: ""
-            if (code !in 200..299) return ""
-            JSONObject(respText).getJSONObject("result").getJSONArray("alternatives")
-                .getJSONObject(0).getJSONObject("message").getString("text")
+            respText = stream?.bufferedReader()?.readText() ?: ""
+            if (code !in 200..299) {
+                "" to "HTTP $code · ${respText.take(140)}"
+            } else {
+                val text = JSONObject(respText).getJSONObject("result")
+                    .getJSONArray("alternatives").getJSONObject(0)
+                    .getJSONObject("message").getString("text")
+                text to ""
+            }
         } catch (e: Exception) {
-            ""
+            "" to ("сеть: " + (e.message ?: "недоступна"))
         }
     }
 }
@@ -177,6 +184,7 @@ fun PatronusOverlay(onClose: () -> Unit) {
     var harsh by remember { mutableStateOf("") }
     var reply by remember { mutableStateOf("") }
     var aiUsed by remember { mutableStateOf(false) }
+    var reason by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var phase by remember { mutableIntStateOf(0) } // 0 вход, 1 каст, 2 откровение
     var typed by remember { mutableIntStateOf(0) }
@@ -262,7 +270,7 @@ fun PatronusOverlay(onClose: () -> Unit) {
                     OutlinedTextField(
                         value = harsh, onValueChange = { harsh = it },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Например: я говно, потому что не в состоянии посидеть с ребёнком", color = C.Muted) },
+                        label = { Text("Мысль, как она есть", color = C.Muted) },
                         minLines = 3,
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedTextColor = C.Paper, unfocusedTextColor = C.Paper,
@@ -275,10 +283,11 @@ fun PatronusOverlay(onClose: () -> Unit) {
                                 busy = true
                                 phase = 1
                                 scope.launch(Dispatchers.IO) {
-                                    val (text, ai) = PatronusSpell.cast(ctx, harsh.trim())
+                                    val (text, ai, why) = PatronusSpell.cast(ctx, harsh.trim())
                                     withContext(Dispatchers.Main) {
                                         reply = text
                                         aiUsed = ai
+                                        reason = why
                                         delay(1300) // даём вспышке разгореться и погаснуть
                                         phase = 2
                                         busy = false
@@ -363,15 +372,18 @@ fun PatronusOverlay(onClose: () -> Unit) {
                     }
                     if (typed >= reply.length) {
                         Text(
-                            if (aiUsed) "чернила Патронуса" else "чернила памяти",
+                            if (aiUsed) "чернила Патронуса"
+                            else if (reason.isNotBlank()) "чернила памяти · $reason"
+                            else "чернила памяти",
                             color = if (aiUsed) PatronusGlow else C.Muted,
-                            fontSize = 11.sp, fontFamily = TitleFont, fontStyle = FontStyle.Italic
+                            fontSize = 11.sp, fontFamily = TitleFont, fontStyle = FontStyle.Italic,
+                            lineHeight = 16.sp
                         )
                     }
                     Spacer(Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Button(
-                            onClick = { phase = 0; harsh = ""; reply = "" },
+                            onClick = { phase = 0; harsh = ""; reply = ""; reason = "" },
                             colors = ButtonDefaults.buttonColors(containerColor = PatronusDeep)
                         ) { Text("Ещё заклинание", color = PatronusBlue, fontFamily = TitleFont) }
                         Button(
